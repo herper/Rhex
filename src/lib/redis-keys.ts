@@ -17,6 +17,8 @@ export const REDIS_KEY_SCOPES = {
   },
   rssHarvest: {
     sourceRuntimeItems: ["rss-harvest", "source-runtime", "items"],
+    crawlLimitGlobal: ["rss-harvest", "crawl-limit", "global"],
+    crawlLimitSources: ["rss-harvest", "crawl-limit", "sources"],
   },
   powCaptcha: {
     consume: "pow-captcha-consume",
