@@ -135,7 +135,7 @@ Rhex 是一套面向正式部署和长期维护的论坛/社区底座。项目�
 | 鉴权 | Session Cookie、GitHub OAuth、Google OAuth、Passkey |
 | 内容渲染 | markdown-it、highlight.js、KaTeX、Mermaid |
 | 文件处理 | 本地存储、S3/OSS 兼容对象存储、Jimp |
-| 运行环境 | Node.js 20+ |
+| 运行环境 | Node.js 22.23.4+ / 24.22.1+（推荐 24 LTS） |
 
 ## 运行架构
 
@@ -180,6 +180,8 @@ REDIS_DB="2"
 
 前置条件：Docker Engine / Docker Desktop、Docker Compose Plugin。直接拉镜像运行，不需要本地 `docker build`。
 
+镜像的基础镜像使用浮动 tag（`node:24-bookworm-slim`），会自动跟随 Node.js 官方安全更新，因此**升级时务必重新拉取镜像**。镜像构建时带有 Node 版本安全下限校验（见 `Dockerfile` 的 `MIN_NODE_VERSION`），若拉取到的 Node 版本低于下限，构建会直接失败而不会产出镜像。
+
 ### 首次安装
 
 ```bash
@@ -213,7 +215,9 @@ tar -czf backups/rhex-files-$(date +%Y%m%d-%H%M%S).tar.gz uploads addons .env do
 
 ## 源码运行
 
-前置条件：Node.js 20+、PostgreSQL 16+、Redis 6+、pnpm。
+前置条件：Node.js 22.23.4+ / 24.22.1+（推荐 24 LTS）、PostgreSQL 16+、Redis 6+、pnpm。
+
+仓库内提供 `.nvmrc`（内容为 `24`），使用 nvm / fnm 时可直接 `nvm install` 获取当前 24.x 最新补丁版本。`package.json` 的 `engines.node` 与 `.npmrc` 的 `engine-strict=true` 会在 Node 版本低于安全下限时直接拒绝安装依赖。
 
 ### 首次启动
 

@@ -1,15 +1,23 @@
 ARG NEXT_ASSET_PREFIX="https://rhex-runtime-asset-prefix.invalid"
 ARG NEXT_DEPLOYMENT_ID
 ARG NODE_IMAGE=node:24-bookworm-slim
+ARG MIN_NODE_VERSION=24.22.1
 
 FROM ${NODE_IMAGE} AS base
 
+ARG MIN_NODE_VERSION
 ARG APT_MIRROR
 ARG PNPM_REGISTRY
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV MIN_NODE_VERSION=${MIN_NODE_VERSION}
+
+# 基础镜像使用浮动 tag（node:24-bookworm-slim）以自动跟随官方安全更新，
+# 这里只做「安全下限」校验：一旦解析到的 Node 低于下限就直接中断构建，
+# 避免静默产出存在已知高危漏洞（2026-10 安全公告）的镜像。
+RUN node -e "const v=process.versions.node.split('.').map(Number);const m=(process.env.MIN_NODE_VERSION||'').split('.').map(Number);const ok=v[0]>m[0]||(v[0]===m[0]&&(v[1]>m[1]||(v[1]===m[1]&&v[2]>=m[2])));if(!ok){console.error('[node-version-check] Node 版本过低: '+process.versions.node+'，要求 >= '+process.env.MIN_NODE_VERSION);process.exit(1)}console.log('[node-version-check] OK: '+process.versions.node+' >= '+process.env.MIN_NODE_VERSION)"
 
 RUN corepack enable \
   && if [ -n "${PNPM_REGISTRY}" ]; then \

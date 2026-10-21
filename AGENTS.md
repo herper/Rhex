@@ -18,7 +18,7 @@
 
 ## 2. 项目事实与架构边界
 
-当前仓库基于 Next.js App Router、React 19、Prisma、PostgreSQL、Redis 和统一 Worker 构建；运行环境为 Node.js 20+。标准运行架构包含 Web/API、PostgreSQL、Redis、Worker；源码主要位于 `src/`，数据库位于 `prisma/`，项目还包含 `scripts/`、`public/`、`docs/` 等目录。
+当前仓库基于 Next.js App Router、React 19、Prisma、PostgreSQL、Redis 和统一 Worker 构建；运行环境为 Node.js 22.23.4+ / 24.22.1+（推荐 24 LTS）。标准运行架构包含 Web/API、PostgreSQL、Redis、Worker；源码主要位于 `src/`，数据库位于 `prisma/`，项目还包含 `scripts/`、`public/`、`docs/` 等目录。
 
 核心目录职责：
 
@@ -108,7 +108,9 @@ cat <<EOF > file
 
 Rhex 使用 `pnpm`。
 
-- 优先使用项目声明的 Node.js 版本；当前最低运行要求为 Node.js 20+。
+- 优先使用项目声明的 Node.js 版本；当前最低运行要求为 Node.js 22.23.4+ / 24.22.1+（推荐 24 LTS），安全下限记录在 `package.json` 的 `engines.node`，`.npmrc` 已开启 `engine-strict=true`。
+- 容器基础镜像使用浮动 tag（`node:24-bookworm-slim`）以自动跟随官方安全更新；`Dockerfile` 通过 `MIN_NODE_VERSION` 断言安全下限，低于下限时必须中断构建而不是产出镜像。
+- 不要把 Node 版本钉死到某个具体补丁号：官方发布安全补丁后，重新拉取基础镜像并重建即可自动获得修复。
 - 不得使用 `npm`、`yarn`、`bun` 替代 `pnpm` 管理依赖。
 - 不得删除 `pnpm-lock.yaml` 后重新生成。
 - 不得手工编辑 `pnpm-lock.yaml`。

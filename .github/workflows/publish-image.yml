@@ -1,6 +1,11 @@
 name: Publish Docker Image
 
 on:
+  schedule:
+    # 基础镜像使用浮动 tag（node:24-bookworm-slim）以自动跟随 Node.js 官方安全更新，
+    # 但没有代码变更时镜像不会被重建，官方补丁无法传导到镜像。
+    # 因此每周日 03:00 UTC 定时重建一次（早于 clear-cache 的 04:00 UTC，避开冲突）。
+    - cron: "0 3 * * 0"
   push:
     branches:
       - main
@@ -60,6 +65,9 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
+          # 每次构建都向 registry 重新解析浮动基础镜像 tag，避免复用本地残留的旧引用，
+          # 确保 node:24-bookworm-slim 指向的官方安全更新能被及时获取。
+          pull: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: false
