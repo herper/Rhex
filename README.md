@@ -127,7 +127,7 @@ Rhex 是一套面向正式部署和长期维护的论坛/社区底座。项目�
 
 | 类别 | 技术 |
 |------|------|
-| 前端框架 | Next.js 16.2 + React 19 |
+| 前端框架 | Next.js 16.4 + React 19 |
 | UI / 样式 | Tailwind CSS 4.2、Base UI、Radix UI |
 | 数据库 | PostgreSQL |
 | ORM | Prisma |
