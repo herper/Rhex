@@ -147,6 +147,23 @@ export function createManyRssEntries(data: Prisma.RssEntryCreateManyInput[]) {
   })
 }
 
+export const RSS_ENTRY_PRUNE_BATCH_SIZE = 500
+
+export function listOldestRssEntryIdsForSource(sourceId: string, take: number) {
+  return prisma.rssEntry.findMany({
+    where: { sourceId },
+    select: { id: true },
+    orderBy: { publishedAt: "asc" },
+    take,
+  })
+}
+
+export function deleteRssEntriesByIds(ids: string[]) {
+  return prisma.rssEntry.deleteMany({
+    where: { id: { in: ids } },
+  })
+}
+
 export function countRssEntriesForSource(sourceId: string) {
   return prisma.rssEntry.count({
     where: { sourceId },

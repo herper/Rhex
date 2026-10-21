@@ -29,6 +29,8 @@ type SourceDraft = {
   enabled: boolean
   requestTimeoutMs: string
   maxRetryCount: string
+  maxItemsPerRun: string
+  earliestPublishedAt: string
 }
 
 type QueueSettingsDraft = {
@@ -41,6 +43,8 @@ type QueueSettingsDraft = {
   failurePauseThreshold: string
   homeDisplayEnabled: boolean
   homePageSize: string
+  defaultMaxItemsPerRun: string
+  maxEntriesPerSource: string
   userAgent: string
 }
 
@@ -65,6 +69,8 @@ function createEmptySourceDraft(): SourceDraft {
     enabled: true,
     requestTimeoutMs: "",
     maxRetryCount: "",
+    maxItemsPerRun: "",
+    earliestPublishedAt: "",
   }
 }
 
@@ -79,6 +85,8 @@ function createQueueSettingsDraft(settings: RssAdminData["settings"]): QueueSett
     failurePauseThreshold: String(settings.failurePauseThreshold),
     homeDisplayEnabled: settings.homeDisplayEnabled,
     homePageSize: String(settings.homePageSize),
+    defaultMaxItemsPerRun: String(settings.defaultMaxItemsPerRun),
+    maxEntriesPerSource: String(settings.maxEntriesPerSource),
     userAgent: settings.userAgent,
   }
 }
@@ -321,6 +329,8 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
       enabled: source.status === "ACTIVE",
       requestTimeoutMs: source.requestTimeoutMs ? String(source.requestTimeoutMs) : "",
       maxRetryCount: source.maxRetryCount === null ? "" : String(source.maxRetryCount),
+      maxItemsPerRun: source.maxItemsPerRun === null ? "" : String(source.maxItemsPerRun),
+      earliestPublishedAt: source.earliestPublishedAt ?? "",
     })
   }
 
@@ -367,6 +377,8 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
             failurePauseThreshold: Number(queueSettings.failurePauseThreshold || 0),
             homeDisplayEnabled: queueSettings.homeDisplayEnabled,
             homePageSize: Number(queueSettings.homePageSize || 0),
+            defaultMaxItemsPerRun: Number(queueSettings.defaultMaxItemsPerRun || 0),
+            maxEntriesPerSource: Number(queueSettings.maxEntriesPerSource || 0),
             userAgent: queueSettings.userAgent,
           },
         }, "队列配置已保存")
@@ -412,6 +424,8 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
             enabled: draft.enabled,
             requestTimeoutMs: draft.requestTimeoutMs ? Number(draft.requestTimeoutMs) : "",
             maxRetryCount: draft.maxRetryCount ? Number(draft.maxRetryCount) : "",
+            maxItemsPerRun: draft.maxItemsPerRun ? Number(draft.maxItemsPerRun) : "",
+            earliestPublishedAt: draft.earliestPublishedAt || "",
           },
         }, editingId ? "RSS 任务已更新" : "RSS 任务已创建")
         setSourceFeedback(message)
@@ -623,7 +637,7 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
       <section className="space-y-4 rounded-xl border border-border bg-card p-5">
         <div>
           <h4 className="text-sm font-semibold">调度与安全配置</h4>
-          <p className="mt-1 text-sm text-muted-foreground">控制并发、重试、超时、抓取体积上限，以及首页宇宙栏目展示策略。RSS 的下一次执行由每个源按自己的抓取间隔独立挂起，运行态连接和队列消费状态统一在 Worker 中心查看。</p>
+          <p className="mt-1 text-sm text-muted-foreground">控制并发、重试、超时、抓取体积上限，抓取条数上限与历史保留策略，以及首页宇宙栏目展示。RSS 的下一次执行由每个源按自己的抓取间隔独立挂起，运行态连接和队列消费状态统一在 Worker 中心查看。</p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -659,6 +673,8 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
             <input type="checkbox" checked={queueSettings.homeDisplayEnabled} onChange={(event) => setQueueSettings((current) => ({ ...current, homeDisplayEnabled: event.target.checked }))} className="h-4 w-4 rounded border-border" />
           </label>
           <Field label="宇宙栏目每页条数" value={queueSettings.homePageSize} onChange={(value) => setQueueSettings((current) => ({ ...current, homePageSize: value }))} inputMode="numeric" />
+          <Field label="默认单次抓取条数上限" value={queueSettings.defaultMaxItemsPerRun} onChange={(value) => setQueueSettings((current) => ({ ...current, defaultMaxItemsPerRun: value }))} inputMode="numeric" />
+          <Field label="每源保留条数上限" value={queueSettings.maxEntriesPerSource} onChange={(value) => setQueueSettings((current) => ({ ...current, maxEntriesPerSource: value }))} inputMode="numeric" />
           <Field label="抓取 User-Agent" value={queueSettings.userAgent} onChange={(value) => setQueueSettings((current) => ({ ...current, userAgent: value }))} className="xl:col-span-2" />
         </div>
 
@@ -673,7 +689,7 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold">新增 RSS 任务</h4>
-            <p className="mt-1 text-sm text-muted-foreground">录入 RSS 地址、抓取频率、站点名称和审核策略，并支持单任务超时与重试覆盖。</p>
+            <p className="mt-1 text-sm text-muted-foreground">录入 RSS 地址、抓取频率、站点名称和审核策略，并支持单任务超时重试与抓取条数 / 起始日期限制。</p>
           </div>
           <Button type="button" onClick={openCreateSourceModal} disabled={isPending}>新增 RSS 任务</Button>
         </div>
@@ -831,7 +847,7 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
       <FormModal
         open={sourceModalOpen}
         title={sourceModalTitle}
-        description="录入 RSS 地址、站点名称、Logo、抓取频率和审核策略，并支持可选的单任务超时与重试覆盖。"
+        description="录入 RSS 地址、站点名称、Logo、抓取频率和审核策略，并支持可选的单任务超时、重试与抓取量限制覆盖。"
         size="lg"
         closeDisabled={isPending}
         closeOnEscape={!isPending}
@@ -861,6 +877,9 @@ export function RssHarvestAdminPage({ initialData }: RssHarvestAdminPageProps) {
           <Field label="抓取频率（分钟）" value={draft.intervalMinutes} onChange={(value) => setDraft((current) => ({ ...current, intervalMinutes: value }))} inputMode="numeric" />
           <Field label="单任务超时毫秒" value={draft.requestTimeoutMs} onChange={(value) => setDraft((current) => ({ ...current, requestTimeoutMs: value }))} inputMode="numeric" />
           <Field label="单任务最大重试" value={draft.maxRetryCount} onChange={(value) => setDraft((current) => ({ ...current, maxRetryCount: value }))} inputMode="numeric" />
+          <Field label="单次抓取条数上限" value={draft.maxItemsPerRun} onChange={(value) => setDraft((current) => ({ ...current, maxItemsPerRun: value }))} inputMode="numeric" />
+          <Field label="仅抓取该日期之后的条目" value={draft.earliestPublishedAt} onChange={(value) => setDraft((current) => ({ ...current, earliestPublishedAt: value }))} type="date" />
+          <p className="text-xs text-muted-foreground md:col-span-2">留空「单次抓取条数上限」时使用全局默认配置；留空起始日期则不限。单次上限从最新条目开始保留，避免新增任务全量拉取历史数据。</p>
           <label className="flex min-h-[44px] items-center justify-between gap-3 rounded-[16px] border border-border bg-background px-4 py-3 text-sm md:col-span-2">
             <div>
               <span className="font-medium">需要审核入库内容</span>
@@ -973,7 +992,7 @@ function Field({
   value: string
   onChange: (value: string) => void
   className?: string
-  type?: "text" | "url"
+  type?: "text" | "url" | "date"
   inputMode?: "text" | "numeric" | "decimal" | "email" | "search" | "tel" | "url"
 }) {
   return (

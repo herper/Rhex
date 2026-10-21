@@ -8,10 +8,13 @@ import {
   countPendingRssSourceApplications,
   createManyRssEntries,
   createRssSourceRecord,
+  deleteRssEntriesByIds,
   findRssSourceByFeedUrl,
   findRssSourceById,
   getOrCreateRssSettingRecord,
+  listOldestRssEntryIdsForSource,
   listRssSourcesForAdmin,
+  RSS_ENTRY_PRUNE_BATCH_SIZE,
   updateRssSettingRecord,
   updateRssSourceRecord,
   type RssSettingRecord,
@@ -40,6 +43,21 @@ import {
   type FetchFeedResult,
   type ParsedFeed,
 } from "@/lib/rss-harvest-feed"
+import {
+  getRssCrawlLimitGlobalConfig,
+  getRssSourceCrawlLimitConfig,
+  listRssSourceCrawlLimitConfigs,
+  saveRssCrawlLimitGlobalConfig,
+  saveRssSourceCrawlLimitConfig,
+  RSS_DEFAULT_ENTRIES_PER_SOURCE,
+  RSS_DEFAULT_ITEMS_PER_RUN,
+  RSS_MAX_ENTRIES_PER_SOURCE,
+  RSS_MAX_ITEMS_PER_RUN,
+  RSS_MIN_ENTRIES_PER_SOURCE,
+  RSS_MIN_ITEMS_PER_RUN,
+  type RssCrawlLimitGlobalConfig,
+  type RssSourceCrawlLimitConfig,
+} from "@/lib/rss-harvest-crawl-limits"
 import {
   claimPendingRssQueueRecord,
   clearRssQueueHistory,
@@ -136,6 +154,8 @@ export interface RssAdminData {
     failurePauseThreshold: number
     homeDisplayEnabled: boolean
     homePageSize: number
+    defaultMaxItemsPerRun: number
+    maxEntriesPerSource: number
     userAgent: string
   }
   schedulerStatus: {
@@ -165,6 +185,8 @@ export interface RssAdminData {
     status: string
     requestTimeoutMs: number | null
     maxRetryCount: number | null
+    maxItemsPerRun: number | null
+    earliestPublishedAt: string | null
     nextRunAt: string | null
     lastRunAt: string | null
     lastSuccessAt: string | null
@@ -805,6 +827,56 @@ function normalizeAbsoluteHttpUrl(rawValue: unknown, fieldLabel: string) {
   return parsed.toString()
 }
 
+function normalizeOptionalDateOnly(rawValue: unknown, fieldLabel: string) {
+  if (rawValue === "" || rawValue === null || typeof rawValue === "undefined") {
+    return null
+  }
+
+  const value = normalizeText(rawValue)
+  if (!value) {
+    return null
+  }
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!dateOnlyMatch) {
+    apiError(400, `${fieldLabel}格式不正确`)
+  }
+
+  const year = Number(dateOnlyMatch[1])
+  const month = Number(dateOnlyMatch[2])
+  const day = Number(dateOnlyMatch[3])
+  const parsedDate = new Date(year, month - 1, day, 0, 0, 0, 0)
+  if (
+    Number.isNaN(parsedDate.getTime())
+    || parsedDate.getMonth() !== month - 1
+    || parsedDate.getDate() !== day
+  ) {
+    apiError(400, `${fieldLabel}格式不正确`)
+  }
+
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0)
+  if (parsedDate.getTime() > todayStart.getTime()) {
+    apiError(400, `${fieldLabel}不能选择未来日期`)
+  }
+
+  return `${dateOnlyMatch[1]}-${dateOnlyMatch[2]}-${dateOnlyMatch[3]}`
+}
+
+function toLocalDayStart(dateOnly: string) {
+  const [year, month, day] = dateOnly.split("-").map((part) => Number(part))
+  return new Date(year, month - 1, day, 0, 0, 0, 0)
+}
+
+function normalizeOptionalPositiveNumber(rawValue: unknown, options: { min: number; max: number }) {
+  const parsed = Number(rawValue)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null
+  }
+
+  return Math.trunc(normalizeNumber(parsed, options.min, options))
+}
+
 function normalizeSettingsInput(input: Record<string, unknown>) {
   const maxConcurrentJobs = Math.trunc(normalizeNumber(input.maxConcurrentJobs, 2, { min: MIN_CONCURRENCY, max: MAX_CONCURRENCY }))
   const maxRetryCount = Math.trunc(normalizeNumber(input.maxRetryCount, 3, { min: MIN_RETRY_COUNT, max: MAX_RETRY_COUNT }))
@@ -814,6 +886,8 @@ function normalizeSettingsInput(input: Record<string, unknown>) {
   const maxRedirects = Math.trunc(normalizeNumber(input.maxRedirects, 3, { min: MIN_REDIRECTS, max: MAX_REDIRECTS }))
   const failurePauseThreshold = Math.trunc(normalizeNumber(input.failurePauseThreshold, 5, { min: MIN_FAILURE_PAUSE_THRESHOLD, max: MAX_FAILURE_PAUSE_THRESHOLD }))
   const homePageSize = Math.trunc(normalizeNumber(input.homePageSize, 20, { min: MIN_HOME_PAGE_SIZE, max: MAX_HOME_PAGE_SIZE }))
+  const defaultMaxItemsPerRun = normalizeOptionalPositiveNumber(input.defaultMaxItemsPerRun, { min: RSS_MIN_ITEMS_PER_RUN, max: RSS_MAX_ITEMS_PER_RUN }) ?? RSS_DEFAULT_ITEMS_PER_RUN
+  const maxEntriesPerSource = normalizeOptionalPositiveNumber(input.maxEntriesPerSource, { min: RSS_MIN_ENTRIES_PER_SOURCE, max: RSS_MAX_ENTRIES_PER_SOURCE }) ?? RSS_DEFAULT_ENTRIES_PER_SOURCE
   const userAgent = normalizeTrimmedText(input.userAgent, 180, "bbs-rss-worker/1.0")
 
   return {
@@ -826,6 +900,8 @@ function normalizeSettingsInput(input: Record<string, unknown>) {
     failurePauseThreshold,
     homeDisplayEnabled: normalizeBoolean(input.homeDisplayEnabled, false),
     homePageSize,
+    defaultMaxItemsPerRun,
+    maxEntriesPerSource,
     userAgent,
   }
 }
@@ -847,6 +923,10 @@ function normalizeSourceInput(input: Record<string, unknown>) {
   const retryValue = input.maxRetryCount === "" || input.maxRetryCount === null || typeof input.maxRetryCount === "undefined"
     ? null
     : Math.trunc(normalizeNumber(input.maxRetryCount, 3, { min: MIN_RETRY_COUNT, max: MAX_RETRY_COUNT }))
+  const maxItemsPerRunValue = input.maxItemsPerRun === "" || input.maxItemsPerRun === null || typeof input.maxItemsPerRun === "undefined"
+    ? null
+    : normalizeOptionalPositiveNumber(input.maxItemsPerRun, { min: RSS_MIN_ITEMS_PER_RUN, max: RSS_MAX_ITEMS_PER_RUN })
+  const earliestPublishedAt = normalizeOptionalDateOnly(input.earliestPublishedAt, "仅抓取起始日期")
 
   return {
     siteName,
@@ -858,10 +938,12 @@ function normalizeSourceInput(input: Record<string, unknown>) {
     enabled: normalizeBoolean(input.enabled, true),
     requestTimeoutMs: timeoutValue,
     maxRetryCount: retryValue,
+    maxItemsPerRun: maxItemsPerRunValue,
+    earliestPublishedAt,
   }
 }
 
-function serializeSettings(record: RssSettingRecord) {
+function serializeSettings(record: RssSettingRecord, crawlLimits: RssCrawlLimitGlobalConfig) {
   return {
     id: record.id,
     maxConcurrentJobs: record.maxConcurrentJobs,
@@ -873,6 +955,8 @@ function serializeSettings(record: RssSettingRecord) {
     failurePauseThreshold: record.failurePauseThreshold,
     homeDisplayEnabled: record.homeDisplayEnabled,
     homePageSize: record.homePageSize,
+    defaultMaxItemsPerRun: crawlLimits.defaultMaxItemsPerRun,
+    maxEntriesPerSource: crawlLimits.maxEntriesPerSource,
     userAgent: record.userAgent,
   }
 }
@@ -929,6 +1013,7 @@ async function buildSourceAdminItem(
     queueItemsPreviewWindow: RssQueueRecord[]
     runCount: number
     recentRuns: RssQueueRecord[]
+    crawlLimits: RssSourceCrawlLimitConfig
   },
 ) {
   const queueItemsPreviewWindow = input.queueItemsPreviewWindow
@@ -946,6 +1031,8 @@ async function buildSourceAdminItem(
     status: runtimeState.enabled ? "ACTIVE" : "PAUSED",
     requestTimeoutMs: source.requestTimeoutMs,
     maxRetryCount: source.maxRetryCount,
+    maxItemsPerRun: input.crawlLimits.maxItemsPerRun,
+    earliestPublishedAt: input.crawlLimits.earliestPublishedAt,
     nextRunAt: toIsoString(automaticActiveItem?.scheduledAt ?? null),
     lastRunAt: toIsoString(runtimeState.lastRunAt),
     lastSuccessAt: toIsoString(runtimeState.lastSuccessAt),
@@ -1007,6 +1094,7 @@ export async function getRssAdminData(options?: {
     queueSummaryCounts,
     recentRunTotal,
     pendingSourceApplicationCount,
+    globalCrawlLimits,
   ] = await Promise.all([
     getOrCreateRssSettingRecord(),
     getRssSchedulerStatus(),
@@ -1018,6 +1106,7 @@ export async function getRssAdminData(options?: {
     countRssQueueSummary(),
     countRssExecutionItems(),
     countPendingRssSourceApplications(),
+    getRssCrawlLimitGlobalConfig(),
   ])
   const [pending, processing, failed] = queueSummaryCounts
   const queueSummary = {
@@ -1047,6 +1136,7 @@ export async function getRssAdminData(options?: {
 
   const pagedSources = sortedSources.slice(sourcePagination.skip, sourcePagination.skip + sourcePagination.pageSize)
   const recentRuns = await listRssExecutionItemsPage(recentRunsPagination.skip, recentRunsPagination.pageSize)
+  const sourceCrawlLimits = await listRssSourceCrawlLimitConfigs(pagedSources.map((source) => source.id))
 
   const sourceItems = await Promise.all(pagedSources.map(async (source) => {
     const [
@@ -1082,6 +1172,11 @@ export async function getRssAdminData(options?: {
         queueItemsPreviewWindow,
         runCount,
         recentRuns: sourceRecentRuns,
+        crawlLimits: sourceCrawlLimits.get(source.id) ?? {
+          sourceId: source.id,
+          maxItemsPerRun: null,
+          earliestPublishedAt: null,
+        },
       },
     )
   }))
@@ -1102,7 +1197,7 @@ export async function getRssAdminData(options?: {
   const recentRunSourceMap = new Map(recentRunSources.map((source) => [source.id, source.siteName]))
 
   return {
-    settings: serializeSettings(settings),
+    settings: serializeSettings(settings, globalCrawlLimits),
     schedulerStatus,
     queueSummary,
     sourcePagination: serializePagination(sourcePagination),
@@ -1231,8 +1326,13 @@ export async function saveRssSettings(input: Record<string, unknown>) {
 
   const current = await getOrCreateRssSettingRecord()
   const normalized = normalizeSettingsInput(input)
+  const { defaultMaxItemsPerRun, maxEntriesPerSource, ...settingsPatch } = normalized
 
-  const updated = await updateRssSettingRecord(current.id, normalized)
+  const updated = await updateRssSettingRecord(current.id, settingsPatch)
+  await saveRssCrawlLimitGlobalConfig({
+    defaultMaxItemsPerRun,
+    maxEntriesPerSource,
+  })
   revalidateRssSettingsCache()
   return updated
 }
@@ -1329,6 +1429,12 @@ export async function createRssSource(input: Record<string, unknown>) {
     maxRetryCount: normalized.maxRetryCount,
   })
 
+  await saveRssSourceCrawlLimitConfig({
+    sourceId: created.id,
+    maxItemsPerRun: normalized.maxItemsPerRun,
+    earliestPublishedAt: normalized.earliestPublishedAt,
+  })
+
   const runtimeState = await updateRssSourceRuntimeState(created.id, {
     enabled: normalized.enabled,
     lastRunAt: null,
@@ -1363,6 +1469,10 @@ export async function updateRssSource(id: string, input: Record<string, unknown>
     apiError(400, "该 RSS 地址已经存在")
   }
 
+  const currentCrawlLimits = await getRssSourceCrawlLimitConfig(id)
+  const crawlLimitsChanged = normalized.maxItemsPerRun !== currentCrawlLimits.maxItemsPerRun
+    || normalized.earliestPublishedAt !== currentCrawlLimits.earliestPublishedAt
+
   const runtimeState = await getRssSourceRuntimeState(id)
   const wasActive = runtimeState.enabled
   const intervalChanged = normalized.intervalMinutes !== source.intervalMinutes
@@ -1387,6 +1497,12 @@ export async function updateRssSource(id: string, input: Record<string, unknown>
     maxRetryCount: normalized.maxRetryCount,
   })
 
+  await saveRssSourceCrawlLimitConfig({
+    sourceId: updated.id,
+    maxItemsPerRun: normalized.maxItemsPerRun,
+    earliestPublishedAt: normalized.earliestPublishedAt,
+  })
+
   const nextRuntimeState = await updateRssSourceRuntimeState(updated.id, {
     enabled: normalized.enabled,
   })
@@ -1404,6 +1520,15 @@ export async function updateRssSource(id: string, input: Record<string, unknown>
   await cleanupStaleRssDelayedJobs({
     sourceId: updated.id,
   })
+
+  if (nextRuntimeState.enabled && crawlLimitsChanged) {
+    await enqueueRssSourceJobInternal({
+      source: updated,
+      triggerType: "MANUAL",
+      priority: 50,
+      scheduledAt: new Date(),
+    })
+  }
 
   return updated
 }
@@ -1638,6 +1763,7 @@ async function handleProcessSuccess(params: {
   feed: ParsedFeed
   fetchResult: FetchFeedResult
   startedAt: Date
+  maxEntriesPerSource?: number | null
 }) {
   const finishedAt = new Date()
   const currentSource = await findRssSourceById(params.item.sourceId) ?? params.item.source
@@ -1679,6 +1805,27 @@ async function handleProcessSuccess(params: {
     nextRunAt: nextRunAt?.toISOString() ?? null,
   })
   await params.logs.flush()
+
+  try {
+    const pruneResult = await pruneRssEntriesForSource(params.item.sourceId, params.maxEntriesPerSource ?? null)
+    if (pruneResult.prunedCount > 0) {
+      params.logs.push("INFO", "prune", "历史数据已自动收敛", {
+        prunedCount: pruneResult.prunedCount,
+        excessCount: pruneResult.excessCount,
+        keepCount: params.maxEntriesPerSource ?? RSS_DEFAULT_ENTRIES_PER_SOURCE,
+      })
+      await params.logs.flush()
+    }
+  } catch (error) {
+    logError({
+      scope: "rss-harvest",
+      action: "prune-entries",
+      targetId: params.item.sourceId,
+      metadata: {
+        sourceName: params.item.source.siteName,
+      },
+    }, error)
+  }
 
   await Promise.all([
     updateRssQueueRecord(params.item.id, {
@@ -1847,6 +1994,80 @@ async function handleProcessFailure(params: {
   }
 }
 
+type RssCrawlLimitedFeed = {
+  feed: ParsedFeed
+  droppedByDateCount: number
+  droppedByCapCount: number
+}
+
+function applyRssFeedCrawlLimits(params: {
+  feed: ParsedFeed
+  source: Pick<RssSourceCrawlLimitConfig, "maxItemsPerRun" | "earliestPublishedAt">
+  defaultMaxItemsPerRun: number | null
+}): RssCrawlLimitedFeed {
+  let items = params.feed.items
+  let droppedByDateCount = 0
+  const earliest = params.source.earliestPublishedAt ? toLocalDayStart(params.source.earliestPublishedAt) : null
+
+  if (earliest) {
+    const before = items.length
+    items = items.filter((item) => item.publishedAt !== null && item.publishedAt.getTime() >= earliest.getTime())
+    droppedByDateCount = before - items.length
+  }
+
+  const perRunCap = params.source.maxItemsPerRun ?? params.defaultMaxItemsPerRun
+  let droppedByCapCount = 0
+
+  if (typeof perRunCap === "number" && perRunCap > 0 && items.length > perRunCap) {
+    const ordered = [...items].sort((left, right) =>
+      (right.publishedAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (left.publishedAt?.getTime() ?? Number.MAX_SAFE_INTEGER),
+    )
+    droppedByCapCount = ordered.length - perRunCap
+    items = ordered.slice(0, perRunCap)
+  }
+
+  return {
+    feed: {
+      ...params.feed,
+      items,
+    },
+    droppedByDateCount,
+    droppedByCapCount,
+  }
+}
+
+async function pruneRssEntriesForSource(sourceId: string, keepCount: number | null) {
+  const keep = typeof keepCount === "number" && keepCount > 0 ? keepCount : RSS_DEFAULT_ENTRIES_PER_SOURCE
+  const currentCount = await countRssEntriesForSource(sourceId)
+  if (currentCount <= keep) {
+    return {
+      prunedCount: 0,
+      excessCount: 0,
+    }
+  }
+
+  const excessCount = currentCount - keep
+  let prunedCount = 0
+  let remaining = excessCount
+
+  while (remaining > 0) {
+    const targetCount = Math.min(remaining, RSS_ENTRY_PRUNE_BATCH_SIZE)
+    const oldestIds = await listOldestRssEntryIdsForSource(sourceId, targetCount)
+    if (oldestIds.length === 0) {
+      break
+    }
+
+    const deleted = await deleteRssEntriesByIds(oldestIds.map((item) => item.id))
+    prunedCount += deleted.count
+    remaining -= oldestIds.length
+  }
+
+  return {
+    prunedCount,
+    excessCount,
+  }
+}
+
 export async function processRssQueueItem(item: RssQueueWithSourceRecord, settings: RssSettingRecord) {
   const startedAt = item.startedAt ?? new Date()
   const logs = await createRunLogBuffer(item.id, item.sourceId, item.source.siteName)
@@ -1878,12 +2099,35 @@ export async function processRssQueueItem(item: RssQueueWithSourceRecord, settin
       feedTitle: feed.title,
     })
 
+    const [globalCrawlLimits, sourceCrawlLimits] = await Promise.all([
+      getRssCrawlLimitGlobalConfig(),
+      getRssSourceCrawlLimitConfig(item.sourceId),
+    ])
+
+    const limited = applyRssFeedCrawlLimits({
+      feed,
+      source: sourceCrawlLimits,
+      defaultMaxItemsPerRun: globalCrawlLimits.defaultMaxItemsPerRun,
+    })
+
+    if (limited.droppedByDateCount > 0 || limited.droppedByCapCount > 0) {
+      logs.push("INFO", "filter", "已应用抓取量限制", {
+        parsedCount: feed.items.length,
+        droppedByDateCount: limited.droppedByDateCount,
+        droppedByCapCount: limited.droppedByCapCount,
+        keptCount: limited.feed.items.length,
+        maxItemsPerRun: sourceCrawlLimits.maxItemsPerRun ?? globalCrawlLimits.defaultMaxItemsPerRun,
+        earliestPublishedAt: sourceCrawlLimits.earliestPublishedAt,
+      })
+    }
+
     await handleProcessSuccess({
       item,
       logs,
-      feed,
+      feed: limited.feed,
       fetchResult,
       startedAt,
+      maxEntriesPerSource: globalCrawlLimits.maxEntriesPerSource,
     })
   } catch (error) {
     logError({
