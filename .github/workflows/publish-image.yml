@@ -5,8 +5,11 @@ on:
     # 基础镜像使用浮动 tag（node:24-bookworm-slim）以自动跟随 Node.js 官方安全更新，
     # 但没有代码变更时镜像不会被重建，官方补丁无法传导到镜像。
     # 因此每周日 03:00 UTC 定时重建一次（早于 clear-cache 的 04:00 UTC，避开冲突）。
+    # 该定时任务运行在默认分支 main 上，产出的镜像与 main 推送构建结果一致。
     - cron: "0 3 * * 0"
   push:
+    # 只有 main 分支推送才构建镜像：镜像代表可发布状态，
+    # 特性分支 / 修复分支 / tag 推送都不构建，避免同一份代码产出多个来源的镜像。
     branches:
       - main
     paths-ignore:
@@ -14,9 +17,6 @@ on:
     - "**.mdx"
     - "docs/**"
     - ".github/**"
-
-    tags:
-      - "*.*.*"
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Read app version
+        id: app-version
+        # 版本号镜像 tag 从 package.json 读取：
+        # 已移除 tag 推送触发，镜像统一由 main 构建产出，
+        # 但仍需要保留 <version> 形式的 tag，便于服务器按版本固定镜像。
+        run: |
+          node -e 'require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "value=" + require("./package.json").version + "\n")'
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -52,7 +60,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/rhex
           tags: |
             type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
-            type=ref,event=tag
+            type=raw,value=${{ steps.app-version.outputs.value }},enable=${{ github.ref_name == 'main' }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
