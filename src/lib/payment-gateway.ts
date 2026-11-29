@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 
-import { PaymentAttemptStatus, PaymentFulfillmentStatus, PaymentOrderStatus, Prisma } from "@prisma/client"
+import { PaymentAttemptStatus, PaymentFulfillmentStatus, PaymentOrderStatus, Prisma } from "@/generated/prisma/client"
 
 import { prisma } from "@/db/client"
 import { ensureAdminActorPermission } from "@/lib/admin-scope-permissions"

@@ -140,6 +140,22 @@ PostgreSQL
 
 而不是让 UI 直接散落数据库查询和基础设施逻辑。
 
+Prisma 7 的数据访问边界：
+
+```text
+prisma/schema.prisma
+  ↓
+prisma.config.ts
+  ↓
+prisma generate → src/generated/prisma（不提交源码）
+  ↓
+src/lib/prisma-client.ts（server-only，PrismaPg driver adapter）
+  ↓
+src/db/* 查询模块
+```
+
+服务端通过 `createPrismaClient()` 获取客户端；客户端组件只能从生成的 browser 入口导入枚举和类型，禁止把 `src/generated/prisma/client` 或 `@prisma/adapter-pg` 带入浏览器包。数据库相关 CLI 参数由 `prisma.config.ts` 提供，不再在命令中传 `--schema`。
+
 ---
 
 ## 4. Next.js 分层

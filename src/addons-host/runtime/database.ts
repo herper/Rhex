@@ -1,6 +1,6 @@
 import "server-only"
 
-import { Prisma, type PrismaClient } from "@prisma/client"
+import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 
 import type {
   AddonDatabaseApi,

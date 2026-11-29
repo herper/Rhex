@@ -13,6 +13,7 @@ artifacts/
 .env.test.local
 .env.production.local
 tsconfig.tsbuildinfo
+/src/generated/prisma/
 /public/uploads/
 /addons/
 /uploads/

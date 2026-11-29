@@ -6,7 +6,7 @@ import { CheckCircle2, ChevronRight, Flame, Gem, PenSquare, Sparkles, ThumbsUp }
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { TaskCategory } from "@/db/types"
+import { TaskCategory } from "@/generated/prisma/browser"
 import type { TaskCenterPageTaskItem } from "@/lib/task-center-page"
 import { cn } from "@/lib/utils"
 

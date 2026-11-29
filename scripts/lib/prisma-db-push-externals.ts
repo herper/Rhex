@@ -102,6 +102,8 @@ export function buildPrismaDbPushConfigSource(input: {
   const qualifiedExternalTables = input.externalTables.map((tableName) => `${input.schemaName}.${tableName}`)
   const qualifiedExternalEnums = input.externalEnums.map((enumName) => `${input.schemaName}.${enumName}`)
   const lines = [
+    'import "dotenv/config"',
+    "",
     'import { defineConfig } from "prisma/config"',
     "",
     "export default defineConfig({",
@@ -109,6 +111,9 @@ export function buildPrismaDbPushConfigSource(input: {
     "    externalTables: true,",
     "  },",
     `  schema: ${JSON.stringify(input.schemaPath.replaceAll("\\", "/"))},`,
+    "  datasource: {",
+    '    url: process.env.DATABASE_URL ?? "",',
+    "  },",
   ]
 
   if (qualifiedExternalTables.length > 0) {

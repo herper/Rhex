@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client"
+import { Prisma } from "@/generated/prisma/browser"
 
 export function toPrismaJsonValue(value: unknown): Prisma.InputJsonValue | undefined {
   if (typeof value === "undefined") {

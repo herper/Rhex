@@ -3,19 +3,23 @@ import {
   BadgeRuleType,
   AnnouncementStatus,
   BoardStatus,
-  PrismaClient,
   UserRole,
   UserStatus,
-} from "@prisma/client"
+} from "../src/generated/prisma/client"
 import { hashSync } from "bcryptjs"
 
 import { getBuiltinCustomPageSeeds } from "../src/lib/builtin-custom-pages"
+import { createPrismaClient } from "../src/lib/prisma-client"
 
-const prisma = new PrismaClient()
+const prisma = createPrismaClient()
 
 const APP_VERSION = "1.0.0"
 const DEFAULT_ADMIN_USERNAME = process.env.SEED_ADMIN_USERNAME?.trim() || "admin"
-const DEFAULT_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD?.trim() || "ChangeMe_123456"
+const SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD?.trim() || ""
+if (!SEED_ADMIN_PASSWORD) {
+  throw new Error("请通过 SEED_ADMIN_PASSWORD 指定初始管理员密码，seed 不再提供默认口令")
+}
+const DEFAULT_ADMIN_PASSWORD = SEED_ADMIN_PASSWORD
 const DEFAULT_ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL?.trim() || undefined
 const DEFAULT_ADMIN_NICKNAME = process.env.SEED_ADMIN_NICKNAME?.trim() || "站长"
 
@@ -465,7 +469,7 @@ async function main() {
 
   console.log(`Seed completed for forum v${APP_VERSION}.`)
   console.log(`Admin username: ${DEFAULT_ADMIN_USERNAME}`)
-  console.log(`Admin password: ${DEFAULT_ADMIN_PASSWORD}`)
+  console.log("Admin password: configured via SEED_ADMIN_PASSWORD (not logged)")
   console.log("Initial posts/comments/messages: disabled")
 
 }

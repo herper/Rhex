@@ -1,4 +1,4 @@
-import MarkdownIt from "markdown-it"
+import MarkdownIt, { type MarkdownIt as MarkdownItInstance, type Token as MarkdownToken } from "markdown-it"
 import markdownItAbbr from "markdown-it-abbr"
 import markdownItContainer from "markdown-it-container"
 import markdownItDeflist from "markdown-it-deflist"
@@ -11,7 +11,7 @@ import markdownItSup from "markdown-it-sup"
 import markdownItTaskLists from "markdown-it-task-lists"
 import hljs from "highlight.js"
 
-import { renderUserLinkTokens } from "@/lib/mentions"
+import { renderUserLinkTokens } from "@/lib/mention-token"
 import { renderMarkdownEmojiHtml, type MarkdownEmojiItem } from "@/lib/markdown-emoji"
 import { isSupportedMarkdownEmbedSrc, normalizeMarkdownMediaSrc } from "@/lib/markdown/media"
 import { escapeHtml } from "@/lib/markdown/shared"
@@ -51,11 +51,11 @@ const LINK_CANDIDATE_PATTERN = new RegExp(
   "giu",
 )
 
-export const MARKDOWN_RENDER_OUTPUT_VERSION = "raw-html-sanitize-2026-06-12-image-flow-attrs-safe-link-card-v2"
+export const MARKDOWN_RENDER_OUTPUT_VERSION = "raw-html-sanitize-2026-11-30-markdown-it-15-linkify-6"
 
 type CalloutType = (typeof CALLOUT_TYPES)[number]
 const MARKDOWN_RENDERER_CACHE_LIMIT = 8
-const markdownRendererCache = new Map<string, MarkdownIt>()
+const markdownRendererCache = new Map<string, MarkdownItInstance>()
 
 interface MarkdownRenderEnv {
   __usedHeadingSlugs?: Map<string, number>
@@ -74,23 +74,11 @@ interface EscapedHtmlPlaceholder {
   html: string
 }
 
-type MarkdownTokenAttrTuple = [string, string]
+type MarkdownTokenAttrTuple = [string, string | number]
 type MarkdownTokenAttrs = MarkdownTokenAttrTuple[] | Record<string, unknown>
 
-interface MarkdownToken {
-  type: string
-  tag: string
-  nesting: number
-  content: string
-  attrs: MarkdownTokenAttrs | null
-  markup: string
-  info: string
-  level: number
-  children?: MarkdownToken[] | null
-}
-
 interface MarkdownTokenConstructor {
-  new (type: string, tag: string, nesting: number): MarkdownToken
+  new (type: string, tag: string, nesting: -1 | 0 | 1): MarkdownToken
 }
 
 interface MarkdownCoreState {
@@ -110,15 +98,13 @@ interface LinkifyLike {
   set(options: { fuzzyLink?: boolean; fuzzyEmail?: boolean; fuzzyIP?: boolean }): LinkifyLike
 }
 
-interface MarkdownItWithLinkifyCore extends MarkdownIt {
+type MarkdownItWithLinkifyCore = MarkdownItInstance & {
   core: {
     ruler: {
       after(afterName: string, ruleName: string, rule: (state: MarkdownCoreState) => void): void
     }
   }
   linkify: LinkifyLike
-  normalizeLink(url: string): string
-  validateLink(url: string): boolean
 }
 
 interface AutoLinkMatch {
@@ -1052,8 +1038,8 @@ function createMarkdownRenderer(emojiItems: MarkdownEmojiItem[]) {
     },
   })
 
-  md.renderer.rules.heading_open = (tokens: unknown[], index: number, options: unknown, env: unknown, self: { renderToken: (tokens: unknown[], index: number, options: unknown) => string }) => {
-    const typedTokens = tokens as MarkdownHeadingToken[]
+  md.renderer.rules.heading_open = (tokens, index, options, env, self) => {
+    const typedTokens = tokens as unknown as MarkdownHeadingToken[]
     const headingToken = typedTokens[index]
     const inlineToken = typedTokens[index + 1]
     const rawText = inlineToken?.content ?? ""
@@ -1101,8 +1087,8 @@ function getMarkdownRenderer(emojiItems: MarkdownEmojiItem[]) {
   return markdown
 }
 
-function renderMarkdownChunk(markdown: MarkdownIt, source: string, env: MarkdownRenderEnv) {
-  return (markdown as MarkdownIt & { render: (input: string, renderEnv?: MarkdownRenderEnv) => string }).render(source, env)
+function renderMarkdownChunk(markdown: MarkdownItInstance, source: string, env: MarkdownRenderEnv) {
+  return (markdown as MarkdownItInstance & { render: (input: string, renderEnv?: MarkdownRenderEnv) => string }).render(source, env)
 }
 
 function normalizeLooseOrderedBlockquoteItems(input: string) {

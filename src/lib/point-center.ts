@@ -1,6 +1,6 @@
 import { createPointLogWithAudit } from "@/db/point-log-audit-queries"
 import { listAllPointEffectRuleRows, listGlobalActivePointEffectRuleRows } from "@/db/point-effect-rule-queries"
-import type { PrismaClient } from "@prisma/client"
+import type { PrismaClient } from "@/generated/prisma/client"
 
 import { ChangeType, PointEffectDirection, PointEffectRuleKind, PointEffectTargetType, Prisma, type RelatedType } from "@/db/types"
 import { apiError } from "@/lib/api-route"

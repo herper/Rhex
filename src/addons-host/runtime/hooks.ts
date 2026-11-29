@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { PrismaClient } from "@prisma/client"
+import type { PrismaClient } from "@/generated/prisma/client"
 
 import { buildAddonExecutionContext, loadAddonsRegistry } from "@/addons-host/runtime/loader"
 import { runWithAddonExecutionScope } from "@/addons-host/runtime/execution-scope"

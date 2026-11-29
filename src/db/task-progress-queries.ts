@@ -6,7 +6,7 @@ import {
   type TaskCategory,
   type TaskConditionType,
   type TaskCycleType,
-} from "@prisma/client"
+} from "@/generated/prisma/client"
 
 import { prisma } from "@/db/client"
 

@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client"
+import type { PrismaClient } from "@/generated/prisma/client"
 import type { SessionActor } from "@/db/session-actor-queries"
 import type { SiteSettingsData } from "@/lib/site-settings.types"
 

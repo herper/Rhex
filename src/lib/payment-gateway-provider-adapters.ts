@@ -1,4 +1,4 @@
-import { PaymentOrderStatus } from "@prisma/client"
+import { PaymentOrderStatus } from "@/generated/prisma/client"
 
 import { runWithAddonExecutionScope } from "@/addons-host/runtime/execution-scope"
 import { findAddonPaymentProviderByCode } from "@/lib/payment-gateway-registry"

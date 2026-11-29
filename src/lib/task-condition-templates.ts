@@ -1,4 +1,4 @@
-import { PostType, TaskCategory, TaskConditionType, TaskCycleType } from "@/db/types"
+import { PostType, TaskCategory, TaskConditionType, TaskCycleType } from "@/generated/prisma/browser"
 import type { NormalizedTaskDefinitionConditionConfig } from "@/lib/task-center-types"
 
 export interface TaskConditionTemplateDefinition {

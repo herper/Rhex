@@ -3,7 +3,7 @@ import nextConfig from "eslint-config-next"
 export default [
   ...nextConfig,
   {
-    ignores: ["addons/**", "public/**", "eslint.config.mjs"],
+    ignores: ["addons/**", "public/**", "src/generated/**", "eslint.config.mjs"],
   },
   {
     rules: {

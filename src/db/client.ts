@@ -1,14 +1,12 @@
-import { PrismaClient } from "@prisma/client"
+import { createPrismaClient } from "@/lib/prisma-client"
 
 type GlobalPrismaState = {
-  prisma?: PrismaClient
+  prisma?: ReturnType<typeof createPrismaClient>
 }
 
 const globalForPrisma = globalThis as typeof globalThis & GlobalPrismaState
 
-const prismaClient = globalForPrisma.prisma ?? new PrismaClient({
-  log: ["error"],
-})
+const prismaClient = globalForPrisma.prisma ?? createPrismaClient()
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prismaClient

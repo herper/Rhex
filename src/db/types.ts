@@ -55,7 +55,7 @@ export {
   UserRole,
   UserStatus,
   VerificationChannel,
-} from "@prisma/client"
+} from "@/generated/prisma/client"
 
 export type {
   AiReplyTask,
@@ -95,4 +95,4 @@ export type {
   UserTaskEventLedger,
   UserTaskProgress,
   Zone,
-} from "@prisma/client"
+} from "@/generated/prisma/client"

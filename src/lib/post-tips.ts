@@ -1,4 +1,4 @@
-import { type Prisma } from "@prisma/client"
+import { type Prisma } from "@/generated/prisma/client"
 
 import { countPostGiftEventsBySender, createPostGiftEvent, listCommentGiftStats, listCommentGiftSupportAggregates, listPostGiftStats, listPostGiftSupportAggregates, listRecentCommentGiftEvents, listRecentPostGiftEvents, type PostGiftRecentEventItem, type PostGiftStatItem } from "@/db/post-gift-queries"
 import {

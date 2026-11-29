@@ -42,7 +42,7 @@ function readDatabaseUrl() {
 async function collectExternalDatabaseObjects(databaseUrl: string) {
   const schemaName = resolvePostgresSchemaName(databaseUrl)
   const schemaPath = resolve(process.cwd(), "prisma", "schema.prisma")
-  const introspectionResult = spawnSync("pnpm", ["exec", "prisma", "db", "pull", "--force", "--print", "--schema", schemaPath], {
+  const introspectionResult = spawnSync("pnpm", ["exec", "prisma", "db", "pull", "--force", "--print"], {
     cwd: process.cwd(),
     stdio: "pipe",
     encoding: "utf8",
@@ -93,9 +93,7 @@ async function main() {
   const schemaPath = resolve(process.cwd(), "prisma", "schema.prisma")
   const cleanupSqlPath = resolve(process.cwd(), "scripts", "prisma-pre-db-push.sql")
   const pushOptions = splitPrismaDbPushArgs({ argv: process.argv.slice(2) })
-  const finalPushArgs = pushOptions.prismaArgs.includes("--skip-generate")
-    ? pushOptions.prismaArgs
-    : [...pushOptions.prismaArgs, "--skip-generate"]
+  const finalPushArgs = pushOptions.prismaArgs
 
   const databaseUrl = readDatabaseUrl()
   const {
@@ -106,7 +104,7 @@ async function main() {
   } = await collectExternalDatabaseObjects(databaseUrl)
 
   if (pushOptions.cleanLegacyDeleted && currentTables.includes("Post") && currentTables.includes("Comment")) {
-    runStep("pnpm", ["exec", "prisma", "db", "execute", "--file", cleanupSqlPath, "--schema", schemaPath], "清理历史 DELETED 数据")
+    runStep("pnpm", ["exec", "prisma", "db", "execute", "--file", cleanupSqlPath], "清理历史 DELETED 数据")
   } else if (pushOptions.cleanLegacyDeleted) {
     console.log(`\n>>> 跳过历史 DELETED 数据清理（schema: ${schemaName} 缺少 Post/Comment）`)
   } else {
@@ -115,7 +113,7 @@ async function main() {
 
   if (externalTables.length === 0 && externalEnums.length === 0) {
     console.log(`\n>>> 未发现需要保护的外部对象（schema: ${schemaName}）`)
-    runStep("pnpm", ["exec", "prisma", "db", "push", "--schema", schemaPath, ...finalPushArgs], "同步数据库结构")
+    runStep("pnpm", ["exec", "prisma", "db", "push", ...finalPushArgs], "同步数据库结构")
     return
   }
 
