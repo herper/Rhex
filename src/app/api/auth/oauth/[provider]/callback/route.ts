@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { clearOAuthFlowState, clearPendingExternalAuthState, readOAuthFlowState, setPendingExternalAuthState } from "@/lib/auth-flow-state"
+import { clearOAuthFlowState, clearPendingExternalAuthState, consumeOAuthFlowState, setPendingExternalAuthState } from "@/lib/auth-flow-state"
 import { setAccountBindingFlash } from "@/lib/account-binding-flash"
 import { getCurrentUser } from "@/lib/auth"
 import { attachAuthenticatedSession, connectExternalAuthIdentityToUser, createOAuthIdentity, recordSuccessfulExternalLogin, resolveExternalAuth } from "@/lib/external-auth-service"
@@ -28,12 +28,13 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
     return NextResponse.redirect(redirectUrl)
   }
 
-  const oauthState = await readOAuthFlowState(params.provider)
+  const oauthState = await consumeOAuthFlowState(params.provider)
   const loginRedirectTarget = normalizeAuthRedirectTarget(oauthState?.redirectTo)
+  const accountSettingsTarget = "/settings?tab=profile&profileTab=accounts"
   const fallbackTarget = oauthState?.mode === "register"
     ? "/register"
     : oauthState?.mode === "connect"
-      ? oauthState.redirectTo || "/settings?tab=profile&profileTab=accounts"
+      ? normalizeAuthRedirectTarget(oauthState.redirectTo, accountSettingsTarget)
       : "/login"
   const searchParams = new URL(request.url).searchParams
   const code = searchParams.get("code")?.trim()
@@ -51,7 +52,7 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
       redirectUrl.searchParams.set("authError", "第三方登录状态已失效，请重新发起登录")
       return NextResponse.redirect(redirectUrl)
     }
-    clearOAuthFlowState(response, params.provider, request)
+    await clearOAuthFlowState(response, params.provider, request)
     return response
   }
 
@@ -80,16 +81,16 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
         type: "success",
         message: `${identity.providerLabel} 账号已绑定到当前站内账户`,
       }, request)
-      clearOAuthFlowState(response, params.provider, request)
-      clearPendingExternalAuthState(response, request)
+      await clearOAuthFlowState(response, params.provider, request)
+      await clearPendingExternalAuthState(response, request)
       return response
     }
     const result = await resolveExternalAuth(identity, settings, request)
 
     if (result.kind === "pending") {
       const response = NextResponse.redirect(await buildRedirectUrl("/auth/complete"))
-      clearOAuthFlowState(response, params.provider, request)
-      clearPendingExternalAuthState(response, request)
+      await clearOAuthFlowState(response, params.provider, request)
+      await clearPendingExternalAuthState(response, request)
       await setPendingExternalAuthState(response, {
         ...result.state,
         redirectTo: loginRedirectTarget,
@@ -98,8 +99,8 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
     }
 
     const response = NextResponse.redirect(await buildRedirectUrl(loginRedirectTarget))
-    clearOAuthFlowState(response, params.provider, request)
-    clearPendingExternalAuthState(response, request)
+    await clearOAuthFlowState(response, params.provider, request)
+    await clearPendingExternalAuthState(response, request)
 
     if (!result.created) {
       await recordSuccessfulExternalLogin(request, result.user)
@@ -125,7 +126,7 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
       redirectUrl.searchParams.set("authError", "第三方登录失败")
       return NextResponse.redirect(redirectUrl)
     }
-    clearOAuthFlowState(response, params.provider, request)
+    await clearOAuthFlowState(response, params.provider, request)
     return response
   }
 }

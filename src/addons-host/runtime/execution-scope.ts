@@ -1,6 +1,8 @@
 import "server-only"
 
 import { AsyncLocalStorage } from "node:async_hooks"
+import http from "node:http"
+import https from "node:https"
 
 import type { LoadedAddonRuntime } from "@/addons-host/types"
 import {
@@ -19,6 +21,7 @@ interface AddonExecutionScopeState {
 const addonExecutionScopeStorage = new AsyncLocalStorage<AddonExecutionScopeState>()
 const originalFetch = globalThis.fetch.bind(globalThis)
 let addonFetchGuardInstalled = false
+let addonNativeHttpGuardInstalled = false
 
 function normalizeRequestOrigin(request?: Request) {
   if (!request) {
@@ -60,6 +63,18 @@ function isRelativeRequest(input: RequestInfo | URL) {
   return typeof input === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(input)
 }
 
+function shouldAllowNetworkUrl(scope: AddonExecutionScopeState, url: URL | null) {
+  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) {
+    return false
+  }
+
+  if (scope.requestOrigin && url.origin === scope.requestOrigin) {
+    return true
+  }
+
+  return addonHasPermission(scope.permissions, "network:external")
+}
+
 function shouldAllowNetworkRequest(
   scope: AddonExecutionScopeState,
   input: RequestInfo | URL,
@@ -80,22 +95,51 @@ function shouldAllowNetworkRequest(
     return true
   }
 
-  if (
-    scope.requestOrigin
-    && resolvedUrl.origin === scope.requestOrigin
-  ) {
-    return true
+  return shouldAllowNetworkUrl(scope, resolvedUrl)
+}
+
+function resolveNodeRequestTarget(input: unknown, defaultProtocol: "http:" | "https:") {
+  try {
+    if (input instanceof URL) {
+      return input
+    }
+
+    if (typeof input === "string") {
+      return new URL(input)
+    }
+
+    if (input && typeof input === "object") {
+      const options = input as { hostname?: string; host?: string; port?: string | number; protocol?: string }
+      const host = options.hostname ?? options.host
+      if (!host) {
+        return null
+      }
+
+      const port = options.port ? `:${options.port}` : ""
+      const protocol = options.protocol ?? defaultProtocol
+      return new URL(`${protocol}//${host}${port}`)
+    }
+  } catch {
+    return null
   }
 
-  if (
-    resolvedUrl.hostname === "localhost"
-    || resolvedUrl.hostname === "127.0.0.1"
-    || resolvedUrl.hostname === "::1"
-  ) {
-    return true
-  }
+  return null
+}
 
-  return addonHasPermission(scope.permissions, "network:external")
+function logNetworkDenied(scope: AddonExecutionScopeState, url: URL | null, transport: string) {
+  const addonId = scope.addon.manifest.id
+  return createAddonLifecycleLog({
+    addonId,
+    action: "NETWORK_DENIED",
+    status: "FAILED",
+    message: `addon "${addonId}" is not allowed to access external network resources`,
+    dedupeWindowMs: ADDON_RUNTIME_LOG_DEDUPE_WINDOW_MS,
+    metadataJson: {
+      action: scope.action,
+      url: url?.toString() ?? null,
+      transport,
+    },
+  })
 }
 
 export function installAddonFetchGuard() {
@@ -115,26 +159,56 @@ export function installAddonFetchGuard() {
       scope
       && !shouldAllowNetworkRequest(scope, input)
     ) {
-      const addonId = scope.addon.manifest.id
-      const resolvedUrl = resolveFetchUrl(input)
-      await createAddonLifecycleLog({
-        addonId,
-        action: "NETWORK_DENIED",
-        status: "FAILED",
-        message: `addon "${addonId}" is not allowed to access external network resources`,
-        dedupeWindowMs: ADDON_RUNTIME_LOG_DEDUPE_WINDOW_MS,
-        metadataJson: {
-          action: scope.action,
-          url: resolvedUrl?.toString() ?? null,
-        },
-      })
+      await logNetworkDenied(scope, resolveFetchUrl(input), "fetch")
       throw new Error(
-        `addon "${addonId}" is not allowed to access external network resources`,
+        `addon "${scope.addon.manifest.id}" is not allowed to access external network resources`,
       )
     }
 
     return originalFetch(input, init)
   }) as typeof globalThis.fetch
+}
+
+function installAddonNativeHttpGuard() {
+  if (addonNativeHttpGuardInstalled) {
+    return
+  }
+
+  addonNativeHttpGuardInstalled = true
+  const originalHttpRequest = http.request.bind(http)
+  const originalHttpsRequest = https.request.bind(https)
+
+  Object.assign(http, {
+    request: ((...args: Parameters<typeof http.request>) => {
+      const scope = addonExecutionScopeStorage.getStore()
+      const target = resolveNodeRequestTarget(args[0], "http:")
+
+      if (scope && !shouldAllowNetworkUrl(scope, target)) {
+        void logNetworkDenied(scope, target, "node:http")
+        throw new Error(
+          `addon "${scope.addon.manifest.id}" is not allowed to access external network resources`,
+        )
+      }
+
+      return originalHttpRequest(...args)
+    }) as typeof http.request,
+  })
+
+  Object.assign(https, {
+    request: ((...args: Parameters<typeof https.request>) => {
+      const scope = addonExecutionScopeStorage.getStore()
+      const target = resolveNodeRequestTarget(args[0], "https:")
+
+      if (scope && !shouldAllowNetworkUrl(scope, target)) {
+        void logNetworkDenied(scope, target, "node:https")
+        throw new Error(
+          `addon "${scope.addon.manifest.id}" is not allowed to access external network resources`,
+        )
+      }
+
+      return originalHttpsRequest(...args)
+    }) as typeof https.request,
+  })
 }
 
 export function runWithAddonExecutionScope<T>(
@@ -146,6 +220,7 @@ export function runWithAddonExecutionScope<T>(
   task: () => Promise<T>,
 ) {
   installAddonFetchGuard()
+  installAddonNativeHttpGuard()
 
   return addonExecutionScopeStorage.run({
     addon,

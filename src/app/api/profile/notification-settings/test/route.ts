@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, createUserRouteHandler, readJsonBody } from "@/lib/api-route"
+import { assertSafeOutboundUrl } from "@/lib/outbound-url"
 import { logRouteWriteSuccess } from "@/lib/route-metadata"
 import { sendUserNotificationWebhookTest } from "@/lib/user-notification-delivery"
 import { validateNotificationSettingsPayload } from "@/lib/validators"
@@ -27,12 +28,18 @@ export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
     },
   }), async () => {
     try {
+      await assertSafeOutboundUrl(webhookUrl)
+    } catch (error) {
+      apiError(400, error instanceof Error ? error.message : "Webhook URL 不安全")
+    }
+
+    try {
       await sendUserNotificationWebhookTest({
         userId: currentUser.id,
         webhookUrl,
       })
-    } catch (error) {
-      apiError(502, error instanceof Error ? `Webhook 测试失败：${error.message}` : "Webhook 测试失败")
+    } catch {
+      apiError(502, "Webhook 测试失败，请检查接收端是否可用")
     }
 
     logRouteWriteSuccess({

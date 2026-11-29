@@ -1,3 +1,5 @@
+import { isIP } from "node:net"
+
 type HeaderStore = Pick<Headers, "get">
 
 export function normalizeIp(value: string | null) {
@@ -18,21 +20,30 @@ export function normalizeIp(value: string | null) {
     ? bracketedMatch[1]
     : (ipv4WithPortMatch ? ipv4WithPortMatch[1] : normalized)
 
-  if (/^[0-9a-fA-F:.]+$/.test(withoutPort)) {
-    return withoutPort.toLowerCase()
+  return isIP(withoutPort) ? withoutPort.toLowerCase() : null
+}
+
+function getTrustedProxyHops() {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim()
+  if (!raw) {
+    return 1
   }
 
-  return null
+  const hops = Number(raw)
+  return Number.isSafeInteger(hops) && hops >= 0 ? hops : 1
 }
 
 export function getRequestIpFromHeaders(headers: HeaderStore) {
   const forwarded = headers.get("x-forwarded-for")
   if (forwarded) {
-    for (const candidate of forwarded.split(",")) {
-      const normalizedForwarded = normalizeIp(candidate)
-      if (normalizedForwarded) {
-        return normalizedForwarded
-      }
+    const candidates = forwarded
+      .split(",")
+      .map((candidate) => normalizeIp(candidate))
+      .filter((candidate): candidate is string => Boolean(candidate))
+
+    if (candidates.length > 0) {
+      const index = Math.max(0, candidates.length - getTrustedProxyHops())
+      return candidates[index] ?? candidates[candidates.length - 1]
     }
   }
 

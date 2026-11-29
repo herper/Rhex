@@ -20,9 +20,6 @@ const deploymentId = process.env.NEXT_DEPLOYMENT_ID?.trim() || process.env.GITHU
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   assetPrefix,
   ...(deploymentId ? {
     deploymentId,
@@ -31,7 +28,7 @@ const nextConfig = {
   reactStrictMode: true,
   productionBrowserSourceMaps:false,
   typescript: {
-    ignoreBuildErrors: isProductionBuild,
+    ignoreBuildErrors: false,
   },
   serverExternalPackages: ["@napi-rs/canvas", "ioredis", "ip2region", "nodemailer"],
   experimental: {

@@ -41,7 +41,8 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
       ? "connect"
       : "login"
   const redirectTo = requestUrl.searchParams.get("redirectTo")?.trim()
-  const safeConnectRedirectTo = redirectTo?.startsWith("/") ? redirectTo : "/settings?tab=profile&profileTab=accounts"
+  const accountSettingsTarget = "/settings?tab=profile&profileTab=accounts"
+  const safeConnectRedirectTo = normalizeAuthRedirectTarget(redirectTo, accountSettingsTarget)
   const safeLoginRedirectTo = normalizeAuthRedirectTarget(redirectTo)
 
   if (!isExternalAuthProvider(params.provider)) {
@@ -62,7 +63,7 @@ export async function GET(request: Request, props: OAuthProviderRouteProps) {
     const authorization = await createOAuthAuthorizationRequest(params.provider, settings)
     const response = NextResponse.redirect(authorization.url)
 
-    clearOAuthFlowState(response, params.provider, request)
+    await clearOAuthFlowState(response, params.provider, request)
     await setOAuthFlowState(response, params.provider, {
       provider: params.provider,
       state: authorization.state,

@@ -51,7 +51,7 @@ export const POST = createRouteHandler(async ({ request }) => {
 
   return withRequestWriteGuard(createRequestWriteGuardOptions("auth-login", {
     request,
-    input: undefined,
+    input: { login },
   }), async () => {
     if ((loginMode === "phone-code" || phoneCode) && !(await canSendSms())) {
       apiError(400, "当前站点未配置短信发送能力")

@@ -126,34 +126,68 @@ async function setCookie<T extends object>(
   response.cookies.set(cookieName, createSignedValue<SignedAuthFlowPointer>({ nonce }, ttlSeconds), getCookieOptions(ttlSeconds, request))
 }
 
+function parseStoredValue<T extends object>(rawStoredValue: string | null): T | null {
+  if (!rawStoredValue) {
+    return null
+  }
+
+  try {
+    const parsed = JSON.parse(rawStoredValue) as T & { expiresAt?: number }
+
+    if (!parsed || typeof parsed !== "object" || typeof parsed.expiresAt !== "number" || parsed.expiresAt <= Date.now()) {
+      return null
+    }
+
+    return parsed
+  } catch {
+    return null
+  }
+}
+
 async function readCookieValue<T extends object>(cookieName: string) {
   const cookieStore = await cookies()
   const rawValue = cookieStore.get(cookieName)?.value
-
 
   const pointer = parseSignedValue<SignedAuthFlowPointer>(rawValue)
 
   if (pointer?.nonce) {
     const rawStoredValue = await getRedis().get(getRedisAuthFlowKey(cookieName, pointer.nonce))
-
-    if (!rawStoredValue) {
-      return null
-    }
-
-    try {
-      const parsed = JSON.parse(rawStoredValue) as T & { expiresAt?: number }
-
-      if (!parsed || typeof parsed !== "object" || typeof parsed.expiresAt !== "number" || parsed.expiresAt <= Date.now()) {
-        return null
-      }
-
-      return parsed
-    } catch {
-      return null
-    }
+    return parseStoredValue<T>(rawStoredValue)
   }
 
   return parseSignedValue<T>(rawValue)
+}
+
+async function consumeCookieValue<T extends object>(cookieName: string) {
+  const cookieStore = await cookies()
+  const rawValue = cookieStore.get(cookieName)?.value
+
+  const pointer = parseSignedValue<SignedAuthFlowPointer>(rawValue)
+
+  if (pointer?.nonce) {
+    const rawStoredValue = await getRedis().eval(
+      `local value = redis.call("GET", KEYS[1])
+if value then
+  redis.call("DEL", KEYS[1])
+end
+return value`,
+      1,
+      getRedisAuthFlowKey(cookieName, pointer.nonce),
+    ) as string | null
+    return parseStoredValue<T>(rawStoredValue)
+  }
+
+  return parseSignedValue<T>(rawValue)
+}
+
+async function deleteCookieRedisValue(cookieName: string) {
+  const cookieStore = await cookies()
+  const rawValue = cookieStore.get(cookieName)?.value
+  const pointer = parseSignedValue<SignedAuthFlowPointer>(rawValue)
+
+  if (pointer?.nonce) {
+    await getRedis().del(getRedisAuthFlowKey(cookieName, pointer.nonce))
+  }
 }
 
 export function buildOAuthStateCookieName(provider: string) {
@@ -168,8 +202,14 @@ export async function readOAuthFlowState(provider: string) {
   return readCookieValue<OAuthFlowState>(buildOAuthStateCookieName(provider))
 }
 
-export function clearOAuthFlowState(response: NextResponse, provider: string, request?: Pick<Request, "headers" | "url"> | null) {
-  clearCookie(response, buildOAuthStateCookieName(provider), request)
+export async function consumeOAuthFlowState(provider: string) {
+  return consumeCookieValue<OAuthFlowState>(buildOAuthStateCookieName(provider))
+}
+
+export async function clearOAuthFlowState(response: NextResponse, provider: string, request?: Pick<Request, "headers" | "url"> | null) {
+  const cookieName = buildOAuthStateCookieName(provider)
+  clearCookie(response, cookieName, request)
+  await deleteCookieRedisValue(cookieName)
 }
 
 export async function setPendingExternalAuthState(response: NextResponse, value: PendingExternalAuthState, request?: Pick<Request, "headers" | "url"> | null, ttlSeconds = 900) {
@@ -180,8 +220,13 @@ export async function readPendingExternalAuthState() {
   return readCookieValue<PendingExternalAuthState>(PENDING_AUTH_COOKIE_NAME)
 }
 
-export function clearPendingExternalAuthState(response: NextResponse, request?: Pick<Request, "headers" | "url"> | null) {
+export async function consumePendingExternalAuthState() {
+  return consumeCookieValue<PendingExternalAuthState>(PENDING_AUTH_COOKIE_NAME)
+}
+
+export async function clearPendingExternalAuthState(response: NextResponse, request?: Pick<Request, "headers" | "url"> | null) {
   clearCookie(response, PENDING_AUTH_COOKIE_NAME, request)
+  await deleteCookieRedisValue(PENDING_AUTH_COOKIE_NAME)
 }
 
 function getPasskeyCeremonyCookieName(flow: "register" | "login" | "connect") {
@@ -204,6 +249,12 @@ export async function readPasskeyCeremonyState(flow: "register" | "login" | "con
   return readCookieValue<PasskeyCeremonyState>(getPasskeyCeremonyCookieName(flow))
 }
 
-export function clearPasskeyCeremonyState(response: NextResponse, flow: "register" | "login" | "connect", request?: Pick<Request, "headers" | "url"> | null) {
-  clearCookie(response, getPasskeyCeremonyCookieName(flow), request)
+export async function consumePasskeyCeremonyState(flow: "register" | "login" | "connect") {
+  return consumeCookieValue<PasskeyCeremonyState>(getPasskeyCeremonyCookieName(flow))
+}
+
+export async function clearPasskeyCeremonyState(response: NextResponse, flow: "register" | "login" | "connect", request?: Pick<Request, "headers" | "url"> | null) {
+  const cookieName = getPasskeyCeremonyCookieName(flow)
+  clearCookie(response, cookieName, request)
+  await deleteCookieRedisValue(cookieName)
 }

@@ -29,7 +29,7 @@ export const POST = createRouteHandler(async ({ request }) => {
     redirectTo: normalizeAuthRedirectTarget(pendingState.redirectTo),
   }, "success"))
 
-  clearPendingExternalAuthState(response, request)
+  await clearPendingExternalAuthState(response, request)
   await attachAuthenticatedSession(response, request, user)
 
   return response

@@ -5,6 +5,7 @@ import { isForumContentPath } from "@/lib/forum-access-guard"
 import { buildHomeFeedHref, normalizeHomeFeedSort, parseHomeFeedPage, type HomeFeedSort } from "@/lib/home-feed-route"
 import { BROWSING_PREFERENCES_COOKIE_NAME } from "@/lib/browsing-preferences"
 import {
+  PUBLIC_PAGE_CACHE_INTERNAL_HEADER,
   PUBLIC_PAGE_CACHE_RENDER_HEADER,
   PUBLIC_PAGE_CACHE_TARGET_HEADER,
   resolvePublicPageCacheTarget,
@@ -51,7 +52,9 @@ function getAnonymousPublicPageCacheTarget(request: NextRequest) {
 
 function rewriteToAnonymousPublicPageCache(request: NextRequest, target: string) {
   const requestHeaders = new Headers(request.headers)
+  requestHeaders.delete(PUBLIC_PAGE_CACHE_INTERNAL_HEADER)
   requestHeaders.set(PUBLIC_PAGE_CACHE_TARGET_HEADER, target)
+  requestHeaders.set(PUBLIC_PAGE_CACHE_INTERNAL_HEADER, "1")
 
   const url = request.nextUrl.clone()
   url.pathname = "/api/internal/public-page-cache"
@@ -89,6 +92,7 @@ function redirectLegacyHomeFeedPageQuery(request: NextRequest) {
 
 function nextWithRequestContext(request: NextRequest) {
   const requestHeaders = new Headers(request.headers)
+  requestHeaders.delete(PUBLIC_PAGE_CACHE_INTERNAL_HEADER)
   requestHeaders.set(RHEX_PATHNAME_HEADER, request.nextUrl.pathname)
 
   const response = NextResponse.next({

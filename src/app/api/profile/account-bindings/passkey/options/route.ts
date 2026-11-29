@@ -19,7 +19,7 @@ export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
   })
   const response = NextResponse.json(apiSuccess({ options }, "success"))
 
-  clearPasskeyCeremonyState(response, "connect", request)
+  await clearPasskeyCeremonyState(response, "connect", request)
   await setPasskeyCeremonyState(response, "connect", {
     flow: "connect",
     challenge: options.challenge,

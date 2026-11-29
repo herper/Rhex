@@ -4,6 +4,34 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.44] - 2026-11-30
+
+### Added
+
+- 新增 `pnpm run audit:security`：固定使用 npm 官方 registry 执行依赖安全审计，避免项目镜像源 audit 端点报协议错误导致漏检
+- 新增 `TRUSTED_PROXY_HOPS` 配置：部署在多层反向代理后时，可明确声明可信代理跳数，避免请求限流把客户端伪造的 `x-forwarded-for` 当作真实 IP
+
+### Changed
+
+- **Breaking:** Web 与 worker 现在必须为 `INTERNAL_REVALIDATION_SECRET` 配置同一个独立密钥，内部缓存失效接口不再回落到 `SESSION_SECRET`；未配置时相关缓存刷新会失败，部署前需先补齐环境变量
+- 生产构建不再忽略 TypeScript 错误；此前 `next.config.mjs` 中重复声明 `typescript`，后一个配置使生产构建跳过类型检查
+- 升级 Next.js 至 `16.4.6`、React / React DOM 至 `19.3.1`，并同步升级 `@base-ui/react`、`@radix-ui/react-select`、`tailwindcss`、`nodemailer`、`@aws-sdk/client-s3` 等依赖；Prisma 7/8、TypeScript 7、ESLint 10、markdown-it 15 等主版本升级暂缓
+- Node.js 最低运行版本上调至 `22.23.5` / `24.22.3` / `26.13.1`，容器构建断言同步更新，避免落入 2026-11-11 官方安全公告影响范围
+
+### Fixed
+
+- 修复用户 Webhook 可指向内网或云元数据地址的 SSRF 问题：发送前统一校验协议、账号密码、本地/内网地址及 DNS 解析结果，并禁止跳转到未校验地址；测试接口不再回显远端状态码细节
+- 修复请求限速 IP 可被伪造的问题：`x-forwarded-for` 改按可信代理跳数取真实客户端 IP，使用严格 IP 字面量校验，登录限流增加按账号去重维度
+- 修复 OAuth 与插件账号绑定中 `//evil.com` 可绕过站内跳转校验的问题，统一走同一套站内重定向规范化逻辑
+- 修复 OAuth / Passkey 流程状态在有效期内可重放的问题：校验时原子消费 Redis 中的 state/challenge，清理流程同步删除对应 key
+- 修复插件网络权限绕过：移除 localhost 白名单例外，增加 `node:http` / `node:https` 请求守卫；同时明确插件是受信任 Node.js 代码，`network:external` 不是沙箱边界
+- 修复内部页面缓存接口可被外部直连触发渲染的问题：仅接受经 proxy 重写并携带内部标记的请求
+- 依赖安全审计结果从 20 项（4 high / 14 moderate / 2 low）清零，覆盖 Next.js、Zod、body-parser、effect、Hono、minimatch、fast-xml-parser 等公告
+
+### Security
+
+- 本次升级包含 Next.js 16.4.5+ 的缓存隔离、SVG 校验、Cookie 暴露与响应注入修复，以及 Zod 内存耗尽、body-parser 压缩请求体 DoS、effect ReDoS 等高危公告修复
+
 ## [1.0.44] - 2026-10-22
 
 ### Added

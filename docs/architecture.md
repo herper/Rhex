@@ -661,6 +661,8 @@ database.read = false
 
 能够阻止它直接读取文件或环境变量。
 
+同理，`network:external` 只约束 Runtime 拦截到的 `fetch` / `node:http` / `node:https` 出站请求；插件作为受信任 Node.js 代码仍可能通过其它 Node 能力绕过，不应把它当作沙箱边界。
+
 因此未来如果支持“不可信第三方插件”，必须引入：
 
 ```text

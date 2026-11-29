@@ -11,6 +11,7 @@ import {
 } from "@/lib/public-page-cache"
 import {
   parsePublicPageCacheTarget,
+  PUBLIC_PAGE_CACHE_INTERNAL_HEADER,
   PUBLIC_PAGE_CACHE_RENDER_HEADER,
   PUBLIC_PAGE_CACHE_STALE_SECONDS,
   PUBLIC_PAGE_CACHE_TARGET_HEADER,
@@ -175,6 +176,10 @@ async function waitForColdCache(generation: string, target: string) {
 }
 
 async function handle(request: Request) {
+  if (request.headers.get(PUBLIC_PAGE_CACHE_INTERNAL_HEADER) !== "1") {
+    return new Response("Not Found", { status: 404 })
+  }
+
   const target = parsePublicPageCacheTarget(
     request.headers.get(PUBLIC_PAGE_CACHE_TARGET_HEADER)?.trim() ?? "",
   )

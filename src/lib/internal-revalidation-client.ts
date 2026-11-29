@@ -8,9 +8,7 @@ type InternalRevalidationPayload =
   | { type: "approved-comment"; postId: string; postSlug?: string | null; boardSlug?: string | null; authorId: number }
 
 function getInternalSecret() {
-  return process.env.INTERNAL_REVALIDATION_SECRET?.trim()
-    || process.env.SESSION_SECRET?.trim()
-    || ""
+  return process.env.INTERNAL_REVALIDATION_SECRET?.trim() || ""
 }
 
 function getInternalRevalidationOrigin() {
@@ -31,7 +29,7 @@ export async function requestInternalContentRevalidation(payload: InternalRevali
   }
 
   if (!secret) {
-    throw new Error("INTERNAL_REVALIDATION_SECRET / SESSION_SECRET is not configured")
+    throw new Error("INTERNAL_REVALIDATION_SECRET is not configured")
   }
 
   const response = await fetch(new URL("/api/internal/revalidate-content", `${origin}/`), {

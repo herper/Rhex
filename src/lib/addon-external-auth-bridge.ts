@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 
 import { readAddonSecretValue } from "@/addons-host/runtime/secrets"
+import { normalizeAuthRedirectTarget } from "@/lib/auth-redirect"
 import type {
   ExternalAuthProvider,
   ExternalAuthOAuthMode,
@@ -44,8 +45,7 @@ export function normalizeAddonExternalAuthRedirectTo(
   value: unknown,
   fallback = "/settings?tab=profile&profileTab=accounts",
 ) {
-  const normalizedValue = normalizeOptionalString(value)
-  return normalizedValue.startsWith("/") ? normalizedValue : fallback
+  return normalizeAuthRedirectTarget(value, fallback)
 }
 
 function compareSecrets(expected: string, received: string) {

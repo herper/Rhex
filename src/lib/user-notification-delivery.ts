@@ -5,6 +5,7 @@ import { findUserNotificationDeliveryRecipient } from "@/db/notification-write-q
 import { enqueueBackgroundJob, registerBackgroundJobHandler } from "@/lib/background-jobs"
 import { isEmailBusinessSwitchEnabled, type EmailBusinessSwitchKey } from "@/lib/email-business-switches"
 import { deliverUserNotificationEmail } from "@/lib/mailer"
+import { assertSafeOutboundUrl } from "@/lib/outbound-url"
 import { getServerSiteSettings } from "@/lib/site-settings"
 import { getConfiguredSiteOrigin } from "@/lib/site-origin"
 import { getUserDisplayName } from "@/lib/user-display"
@@ -169,6 +170,8 @@ function buildWebhookPayload(payload: UserNotificationDeliveryJobPayload): UserN
 }
 
 async function postWebhook(webhookUrl: string, payload: UserNotificationWebhookPayload) {
+  await assertSafeOutboundUrl(webhookUrl)
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 5_000)
 
@@ -180,6 +183,7 @@ async function postWebhook(webhookUrl: string, payload: UserNotificationWebhookP
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
+      redirect: "error",
     })
 
     if (!response.ok) {

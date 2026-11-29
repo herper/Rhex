@@ -43,10 +43,14 @@ const writeGuardConfig = {
     },
   },
   "auth-login": {
-    description: "登录尝试限流，防止密码爆破和短时间重复提交。",
+    description: "登录尝试限流，按登录账号去重，防止密码爆破和短时间重复提交。",
     scope: "auth-login",
     cooldownMs: 2_000,
     cooldownMessage: "登录尝试过于频繁，请稍后再试",
+    dedupe: {
+      windowMs: 2_000,
+      parts: ["login"],
+    },
   },
   "auth-register": {
     description: "注册提交流控，按关键注册字段组合去重，防止连点重复开户。",

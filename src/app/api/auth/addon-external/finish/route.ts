@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import {
   clearOAuthFlowState,
   clearPendingExternalAuthState,
-  readOAuthFlowState,
+  consumeOAuthFlowState,
   setPendingExternalAuthState,
 } from "@/lib/auth-flow-state"
 import { setAccountBindingFlash } from "@/lib/account-binding-flash"
@@ -13,6 +13,7 @@ import {
   normalizeAddonExternalAuthProviderCode,
 } from "@/lib/addon-external-auth-bridge"
 import { getCurrentUser } from "@/lib/auth"
+import { normalizeAuthRedirectTarget } from "@/lib/auth-redirect"
 import {
   attachAuthenticatedSession,
   connectExternalAuthIdentityToUser,
@@ -85,7 +86,7 @@ async function redirectWithError(
     response = NextResponse.redirect(redirectUrl)
   }
 
-  clearOAuthFlowState(response, provider, request)
+  await clearOAuthFlowState(response, provider, request)
   return response
 }
 
@@ -135,12 +136,13 @@ export async function POST(request: Request) {
   }
 
   const providerCode = identity.provider ?? ""
-  const oauthState = await readOAuthFlowState(providerCode)
+  const oauthState = await consumeOAuthFlowState(providerCode)
+  const accountSettingsTarget = "/settings?tab=profile&profileTab=accounts"
   const fallbackTarget =
     oauthState?.mode === "register"
       ? "/register"
       : oauthState?.mode === "connect"
-        ? oauthState.redirectTo || "/settings?tab=profile&profileTab=accounts"
+        ? normalizeAuthRedirectTarget(oauthState.redirectTo, accountSettingsTarget)
         : requestedMode === "register"
           ? "/register"
           : "/login"
@@ -179,8 +181,8 @@ export async function POST(request: Request) {
         type: "success",
         message: `${identity.providerLabel} 账号已绑定到当前站内账户`,
       }, request)
-      clearOAuthFlowState(response, providerCode, request)
-      clearPendingExternalAuthState(response, request)
+      await clearOAuthFlowState(response, providerCode, request)
+      await clearPendingExternalAuthState(response, request)
       return response
     }
 
@@ -188,15 +190,15 @@ export async function POST(request: Request) {
 
     if (result.kind === "pending") {
       const response = NextResponse.redirect(await buildRedirectUrl("/auth/complete"))
-      clearOAuthFlowState(response, providerCode, request)
-      clearPendingExternalAuthState(response, request)
+      await clearOAuthFlowState(response, providerCode, request)
+      await clearPendingExternalAuthState(response, request)
       await setPendingExternalAuthState(response, result.state, request)
       return response
     }
 
     const response = NextResponse.redirect(await buildRedirectUrl("/"))
-    clearOAuthFlowState(response, providerCode, request)
-    clearPendingExternalAuthState(response, request)
+    await clearOAuthFlowState(response, providerCode, request)
+    await clearPendingExternalAuthState(response, request)
 
     if (!result.created) {
       await recordSuccessfulExternalLogin(request, result.user)

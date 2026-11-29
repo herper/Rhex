@@ -1,7 +1,7 @@
 ARG NEXT_ASSET_PREFIX="https://rhex-runtime-asset-prefix.invalid"
 ARG NEXT_DEPLOYMENT_ID
 ARG NODE_IMAGE=node:24-bookworm-slim
-ARG MIN_NODE_VERSION=24.22.1
+ARG MIN_NODE_VERSION=24.22.3
 
 FROM ${NODE_IMAGE} AS base
 

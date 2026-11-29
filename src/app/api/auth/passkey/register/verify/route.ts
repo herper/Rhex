@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { RegistrationResponseJSON } from "@simplewebauthn/server"
 
 import { apiError, apiSuccess, createRouteHandler, readJsonBody } from "@/lib/api-route"
-import { clearPasskeyCeremonyState, clearPendingExternalAuthState, readPasskeyCeremonyState, setPendingExternalAuthState } from "@/lib/auth-flow-state"
+import { clearPasskeyCeremonyState, clearPendingExternalAuthState, consumePasskeyCeremonyState, setPendingExternalAuthState } from "@/lib/auth-flow-state"
 import { attachAuthenticatedSession, createPasskeyIdentity, recordSuccessfulExternalLogin, resolveExternalAuth } from "@/lib/external-auth-service"
 import { findPasskeyCredentialByCredentialId } from "@/lib/external-auth-store"
 import { buildPendingPasskeyCredential, verifyPasskeyRegistration } from "@/lib/passkey-auth"
@@ -16,7 +16,7 @@ export const POST = createRouteHandler(async ({ request }) => {
   }
 
   const body = await readJsonBody(request)
-  const ceremonyState = await readPasskeyCeremonyState("register")
+  const ceremonyState = await consumePasskeyCeremonyState("register")
 
   if (!ceremonyState) {
     apiError(410, "Passkey 注册状态已失效，请重新发起")
@@ -60,8 +60,8 @@ export const POST = createRouteHandler(async ({ request }) => {
       redirectTo: "/auth/complete",
     }, "success"))
 
-    clearPasskeyCeremonyState(response, "register", request)
-    clearPendingExternalAuthState(response, request)
+    await clearPasskeyCeremonyState(response, "register", request)
+    await clearPendingExternalAuthState(response, request)
     await setPendingExternalAuthState(response, result.state, request)
 
     return response
@@ -72,8 +72,8 @@ export const POST = createRouteHandler(async ({ request }) => {
     username: result.user.username,
   }, "success"))
 
-  clearPasskeyCeremonyState(response, "register", request)
-  clearPendingExternalAuthState(response, request)
+  await clearPasskeyCeremonyState(response, "register", request)
+  await clearPendingExternalAuthState(response, request)
 
   if (!result.created) {
     await recordSuccessfulExternalLogin(request, result.user)
