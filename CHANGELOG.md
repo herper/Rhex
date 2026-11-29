@@ -6,6 +6,8 @@
 
 ## [1.0.44] - 2026-11-30
 
+<h3><strong>特别注意：本次升级前，请先在 <code>.env</code> 中为 <code>INTERNAL_REVALIDATION_SECRET</code> 配置一个独立且足够随机的密钥；该变量不再回退到 <code>SESSION_SECRET</code>。Docker Compose 部署只需在 <code>.env</code> 中填写一次，Web 与 Worker 会共享同一份配置；若分开部署，请先确保两端使用同一个值，再升级，以免内部缓存刷新失败。</strong></h3>
+
 ### Added
 
 - 新增 `pnpm run audit:security`：固定使用 npm 官方 registry 执行依赖安全审计，避免项目镜像源 audit 端点报协议错误导致漏检
@@ -14,7 +16,7 @@
 
 ### Changed
 
-- **Breaking:** Web 与 worker 现在必须为 `INTERNAL_REVALIDATION_SECRET` 配置同一个独立密钥，内部缓存失效接口不再回落到 `SESSION_SECRET`；未配置时相关缓存刷新会失败，部署前需先补齐环境变量
+- **Breaking:** 内部缓存失效接口现在只接受 `INTERNAL_REVALIDATION_SECRET`，不再回落到 `SESSION_SECRET`；Docker Compose 部署共用同一份 `.env`，只需填写一次，分开部署 Web / Worker 时需确保两端使用同一个独立密钥；未配置时相关缓存刷新会失败，部署前需先补齐环境变量
 - 生产构建不再忽略 TypeScript 错误；此前 `next.config.mjs` 中重复声明 `typescript`，后一个配置使生产构建跳过类型检查
 - 升级 Next.js 至 `16.4.6`、React / React DOM 至 `19.3.1`，并同步升级 `@base-ui/react`、`@radix-ui/react-select`、`tailwindcss`、`nodemailer`、`@aws-sdk/client-s3` 等依赖
 - 升级 Prisma 至 `7.10.1`、markdown-it 至 `15.0.3`、ESLint 至 `10.16.0`；Prisma 8 仍为 RC 暂不采用，TypeScript 7 暂缓（当前 `typescript-eslint` peer 仅支持到 TypeScript 6.0）
