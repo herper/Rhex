@@ -4,12 +4,32 @@ import test from "node:test"
 import { normalizeAuthRedirectTarget } from "../src/lib/auth-redirect"
 import { assertSafeOutboundUrl } from "../src/lib/outbound-url"
 import { getRequestIpFromHeaders, normalizeIp } from "../src/lib/request-ip"
+import { isSafeSvgUploadMarkup } from "../src/lib/svg-upload"
 
 function headers(values: Record<string, string>) {
   return {
     get(name: string) {
       return values[name.toLowerCase()] ?? null
     },
+  }
+}
+
+function withEnv(name: string, value: string | undefined, task: () => void) {
+  const previous = process.env[name]
+  if (value === undefined) {
+    delete process.env[name]
+  } else {
+    process.env[name] = value
+  }
+
+  try {
+    task()
+  } finally {
+    if (previous === undefined) {
+      delete process.env[name]
+    } else {
+      process.env[name] = previous
+    }
   }
 }
 
@@ -27,6 +47,47 @@ test("request IP uses the proxy-appended rightmost X-Forwarded-For entry", () =>
     })),
     "203.0.113.10",
   )
+})
+
+test("SVG upload guard rejects script, event handlers and external references", () => {
+  assert.equal(isSafeSvgUploadMarkup('<svg xmlns="http://www.w3.org/2000/svg"><circle r="4" /></svg>'), true)
+  assert.equal(isSafeSvgUploadMarkup('<svg><script>fetch("/api/auth/me")</script></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg onload="alert(1)"><circle r="4" /></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg><foreignObject><body onload="alert(1)" /></foreignObject></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg><use href="https://evil.example/x.svg#x" /></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg/onload="alert(1)"><circle r="4" /></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg><a href="java&#x0a;script:alert(1)">x</a></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<svg><set attributeName="onload" to="alert(1)" /></svg>'), false)
+  assert.equal(isSafeSvgUploadMarkup('<!DOCTYPE svg [<!ENTITY x "x">]><svg>&x;</svg>'), false)
+})
+
+test("request IP ignores attacker-controlled leftmost XFF behind a trusted proxy", () => {
+  assert.equal(
+    getRequestIpFromHeaders(headers({
+      "x-forwarded-for": "10.0.0.99, 198.51.100.99, 10.0.0.4",
+    })),
+    "198.51.100.99",
+  )
+})
+
+test("request IP ignores spoofed edge headers unless explicitly enabled", () => {
+  const spoofed = headers({ "x-real-ip": "10.0.0.99", "cf-connecting-ip": "10.0.0.98" })
+  assert.equal(getRequestIpFromHeaders(spoofed), null)
+
+  withEnv("TRUST_EDGE_IP_HEADERS", "true", () => {
+    assert.equal(getRequestIpFromHeaders(spoofed), "10.0.0.99")
+  })
+})
+
+test("TRUSTED_PROXY_HOPS remains compatible with the legacy hop-count model", () => {
+  withEnv("TRUSTED_PROXY_HOPS", "2", () => {
+    assert.equal(
+      getRequestIpFromHeaders(headers({
+        "x-forwarded-for": "198.51.100.99, 10.0.0.4, 10.0.0.5",
+      })),
+      "10.0.0.4",
+    )
+  })
 })
 
 test("auth redirects reject protocol-relative external targets", () => {

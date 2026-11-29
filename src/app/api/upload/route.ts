@@ -2,10 +2,13 @@ import { apiError, apiSuccess, createUserRouteHandler } from "@/lib/api-route"
 import { logRouteWriteSuccess } from "@/lib/route-metadata"
 import { getSiteSettings } from "@/lib/site-settings"
 import { prepareUploadedFile, saveUploadedFile } from "@/lib/upload"
+import { isSafeSvgUploadMarkup } from "@/lib/svg-upload"
 import { isAllowedUploadMimeType, normalizeUploadExtension, normalizeUploadFolder } from "@/lib/upload-rules"
 import { createRequestWriteGuardOptions } from "@/lib/write-guard-policies"
 import { withRequestWriteGuard } from "@/lib/write-guard"
 import { createUploadRecord, findExistingUpload } from "@/db/upload-queries"
+
+const ADMIN_ONLY_UPLOAD_FOLDERS = new Set(["site-logo", "icon", "emoji", "watermark"])
 
 export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
   const settings = await getSiteSettings()
@@ -13,6 +16,12 @@ export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
   const formData = await request.formData()
   const file = formData.get("file")
   const folder = normalizeUploadFolder(formData.get("folder"))
+
+  const isAdmin = currentUser.role === "ADMIN"
+
+  if (ADMIN_ONLY_UPLOAD_FOLDERS.has(folder) && !isAdmin) {
+    apiError(403, "该上传目录仅管理员可用")
+  }
 
   if (!(file instanceof File)) {
     apiError(400, "缺少上传文件")
@@ -23,10 +32,9 @@ export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
   }
 
   const extension = normalizeUploadExtension(file.name)
-  const allowedExtensions = Array.from(new Set([
-    ...settings.uploadAllowedImageTypes.map((item) => item.trim().toLowerCase()).filter(Boolean),
-    ...(folder === "icon" ? ["svg"] : []),
-  ]))
+  const allowedExtensions = Array.from(new Set(
+    settings.uploadAllowedImageTypes.map((item) => item.trim().toLowerCase()).filter(Boolean),
+  ))
   const maxSizeMb = folder === "avatars" ? settings.uploadAvatarMaxFileSizeMb : settings.uploadMaxFileSizeMb
   const normalizedMaxSizeMb = Number.isFinite(maxSizeMb) && maxSizeMb > 0 ? maxSizeMb : 5
   const maxSizeBytes = normalizedMaxSizeMb * 1024 * 1024
@@ -35,12 +43,20 @@ export const POST = createUserRouteHandler(async ({ request, currentUser }) => {
     apiError(400, `仅支持上传 ${allowedExtensions.join(" / ")} 格式的图片`)
   }
 
+  if (extension === "svg" && !isAdmin) {
+    apiError(403, "SVG 上传仅管理员可用")
+  }
+
   if (file.type && !file.type.startsWith("image/")) {
     apiError(400, "仅允许上传图片文件")
   }
 
   if (file.size > maxSizeBytes) {
     apiError(400, `上传文件不能超过 ${maxSizeMb}MB`)
+  }
+
+  if (extension === "svg" && !isSafeSvgUploadMarkup(Buffer.from(await file.arrayBuffer()).toString("utf8"))) {
+    apiError(400, "SVG 含有不允许的内容")
   }
 
   const preparedFile = await prepareUploadedFile(file, {

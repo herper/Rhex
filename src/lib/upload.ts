@@ -11,6 +11,7 @@ import { getServerSiteSettings } from "@/lib/site-settings"
 import { resolveUploadBaseUrl } from "@/lib/upload-path"
 import { normalizeUploadProvider } from "@/lib/upload-provider"
 import { buildUploadStoragePath } from "@/lib/upload-path"
+import { assertSafeSvgUploadMarkup } from "@/lib/svg-upload"
 import { getPrimaryUploadExtensionForMimeType, getUploadMimeType } from "@/lib/upload-rules"
 import { applyTextWatermarkToBuffer } from "@/lib/watermark-lib.server"
 import {
@@ -413,6 +414,10 @@ function prepareImageBuffer(buffer: Buffer): PreparedUploadFile {
   }
 
   assertSafeImageDimensions(buffer, detectedMime)
+
+  if (detectedMime === "image/svg+xml") {
+    assertSafeSvgUploadMarkup(buffer.toString("utf8"))
+  }
 
   return {
     buffer,

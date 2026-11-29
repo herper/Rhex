@@ -2,6 +2,7 @@ import { createUploadRecord, findExistingUpload } from "@/db/upload-queries"
 import { apiError, apiSuccess, createAdminRouteHandler } from "@/lib/api-route"
 import { logRouteWriteSuccess } from "@/lib/route-metadata"
 import { getSiteSettings } from "@/lib/site-settings"
+import { isSafeSvgUploadMarkup } from "@/lib/svg-upload"
 import { prepareUploadedFile, saveUploadedFile } from "@/lib/upload"
 import { isAllowedUploadMimeType, normalizeUploadExtension } from "@/lib/upload-rules"
 
@@ -37,6 +38,10 @@ export const POST = createAdminRouteHandler(async ({ request, adminUser }) => {
 
   if (file.size > maxSizeBytes) {
     apiError(400, `上传文件不能超过 ${maxSizeMb}MB`)
+  }
+
+  if (extension === "svg" && !isSafeSvgUploadMarkup(Buffer.from(await file.arrayBuffer()).toString("utf8"))) {
+    apiError(400, "SVG 含有不允许的内容")
   }
 
   const preparedFile = await prepareUploadedFile(file, {

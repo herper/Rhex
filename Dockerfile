@@ -119,7 +119,11 @@ COPY --from=builder /app/src ./src
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/write-guard.config.ts ./write-guard.config.ts
 
-RUN chmod +x ./scripts/docker-entrypoint.sh
+RUN chmod +x ./scripts/docker-entrypoint.sh \
+  && chown -R node:node /app/.next /app/uploads /app/addons
+
+# 生产容器以非特权用户运行，限制进程被攻破后的影响范围。
+USER node
 
 EXPOSE 3000
 

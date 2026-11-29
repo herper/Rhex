@@ -9,14 +9,17 @@
 ### Added
 
 - 新增 `pnpm run audit:security`：固定使用 npm 官方 registry 执行依赖安全审计，避免项目镜像源 audit 端点报协议错误导致漏检
-- 新增 `TRUSTED_PROXY_HOPS` 配置：部署在多层反向代理后时，可明确声明可信代理跳数，避免请求限流把客户端伪造的 `x-forwarded-for` 当作真实 IP
+- 新增 `TRUSTED_PROXIES` / `TRUSTED_PROXY_HOPS` / `TRUST_EDGE_IP_HEADERS` 配置：可按可信代理 IP/CIDR 或跳数定位真实客户端 IP，避免请求限流把伪造的 `x-forwarded-for`、`x-real-ip`、`cf-connecting-ip` 当作真实 IP
+- 新增全站 Content-Security-Policy 响应头，限制脚本、样式、外链资源与嵌入来源
 
 ### Changed
 
 - **Breaking:** Web 与 worker 现在必须为 `INTERNAL_REVALIDATION_SECRET` 配置同一个独立密钥，内部缓存失效接口不再回落到 `SESSION_SECRET`；未配置时相关缓存刷新会失败，部署前需先补齐环境变量
 - 生产构建不再忽略 TypeScript 错误；此前 `next.config.mjs` 中重复声明 `typescript`，后一个配置使生产构建跳过类型检查
-- 升级 Next.js 至 `16.4.6`、React / React DOM 至 `19.3.1`，并同步升级 `@base-ui/react`、`@radix-ui/react-select`、`tailwindcss`、`nodemailer`、`@aws-sdk/client-s3` 等依赖；Prisma 7/8、TypeScript 7、ESLint 10、markdown-it 15 等主版本升级暂缓
+- 升级 Next.js 至 `16.4.6`、React / React DOM 至 `19.3.1`，并同步升级 `@base-ui/react`、`@radix-ui/react-select`、`tailwindcss`、`nodemailer`、`@aws-sdk/client-s3` 等依赖
+- 升级 Prisma 至 `7.10.1`、markdown-it 至 `15.0.3`、ESLint 至 `10.16.0`；Prisma 8 仍为 RC 暂不采用，TypeScript 7 暂缓（当前 `typescript-eslint` peer 仅支持到 TypeScript 6.0）
 - Node.js 最低运行版本上调至 `22.23.5` / `24.22.3` / `26.13.1`，容器构建断言同步更新，避免落入 2026-11-11 官方安全公告影响范围
+- Prisma 7 客户端改为生成到 `src/generated/prisma`，通过 `prisma.config.ts` 与 `@prisma/adapter-pg` 连接 PostgreSQL；浏览器代码改用生成的 browser 入口，避免把服务端 Prisma Client 打进前端包
 
 ### Fixed
 
@@ -26,6 +29,11 @@
 - 修复 OAuth / Passkey 流程状态在有效期内可重放的问题：校验时原子消费 Redis 中的 state/challenge，清理流程同步删除对应 key
 - 修复插件网络权限绕过：移除 localhost 白名单例外，增加 `node:http` / `node:https` 请求守卫；同时明确插件是受信任 Node.js 代码，`network:external` 不是沙箱边界
 - 修复内部页面缓存接口可被外部直连触发渲染的问题：仅接受经 proxy 重写并携带内部标记的请求
+- 修复 SVG 上传可执行脚本问题：上传前按 fail-closed 规则拒绝脚本、外链资源、事件属性、外部实体等危险内容，普通用户不再能上传 SVG 或写入站点 Logo / 图标 / 表情 / 水印目录，SVG 响应增加隔离响应头并以附件形式提供
+- 修复登录接口账号状态枚举：手机号未验证、账号被封禁或未激活时不再返回与普通凭据错误不同的状态码和文案
+- 修复验证码随机数可预测问题：验证码文本、噪点与圆点半径改用 `node:crypto` 的 CSPRNG
+- 修复 seed 默认弱口令问题：`SEED_ADMIN_PASSWORD` 改为必填，未设置时直接终止初始化
+- 修复容器以 root 运行问题：生产镜像切换到非特权 `node` 用户，并修正运行时目录权限
 - 依赖安全审计结果从 20 项（4 high / 14 moderate / 2 low）清零，覆盖 Next.js、Zod、body-parser、effect、Hono、minimatch、fast-xml-parser 等公告
 
 ### Security

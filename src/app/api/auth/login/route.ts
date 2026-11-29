@@ -112,21 +112,13 @@ export const POST = createRouteHandler(async ({ request }) => {
       const user = await findUserByPhone(login)
 
       if (!user) {
-        apiError(401, "手机号或验证码错误")
+        apiError(401, "邮箱/用户名/手机号或密码错误")
       }
 
       const effectiveStatus = resolveEffectiveUserStatus(user)
 
-      if (effectiveStatus === "BANNED") {
-        apiError(403, "该账号已被拉黑，无法登录")
-      }
-
-      if (effectiveStatus === "INACTIVE") {
-        apiError(403, "该账号未激活，无法登录")
-      }
-
-      if (!user.phoneVerifiedAt) {
-        apiError(403, "该手机号尚未完成绑定验证")
+      if (effectiveStatus === "BANNED" || effectiveStatus === "INACTIVE" || !user.phoneVerifiedAt) {
+        apiError(401, "邮箱/用户名/手机号或密码错误")
       }
 
       await verifySmsVerificationCodeWithAddonProviders({
@@ -224,12 +216,8 @@ export const POST = createRouteHandler(async ({ request }) => {
 
     const effectiveStatus = resolveEffectiveUserStatus(user)
 
-    if (effectiveStatus === "BANNED") {
-      apiError(403, "该账号已被拉黑，无法登录")
-    }
-
-    if (effectiveStatus === "INACTIVE") {
-      apiError(403, "该账号未激活，无法登录")
+    if (effectiveStatus === "BANNED" || effectiveStatus === "INACTIVE") {
+      apiError(401, "邮箱/用户名/手机号或密码错误")
     }
 
     const isValid = await compare(password, user.passwordHash)

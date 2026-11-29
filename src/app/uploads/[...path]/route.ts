@@ -6,7 +6,7 @@ import { notFound } from "next/navigation"
 
 import { getSiteSettings } from "@/lib/site-settings"
 import { buildUploadStoragePath } from "@/lib/upload-path"
-import { getUploadMimeType, isSafeUploadPathSegments } from "@/lib/upload-rules"
+import { getUploadMimeType, isSafeUploadPathSegments, normalizeUploadExtension } from "@/lib/upload-rules"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -33,12 +33,20 @@ async function resolveUploadFilePath(pathSegments: readonly string[]) {
 }
 
 function buildUploadHeaders(fileName: string, fileSize: number, lastModified: Date) {
-  return {
+  const headers: Record<string, string> = {
     "Content-Type": getUploadMimeType(fileName),
     "Content-Length": String(fileSize),
     "Cache-Control": "public, max-age=31536000, immutable",
     "Last-Modified": lastModified.toUTCString(),
   }
+
+  if (normalizeUploadExtension(fileName) === "svg") {
+    headers["Content-Disposition"] = `attachment; filename="${fileName.replace(/["\\\r\n]+/g, "_")}"`
+    headers["Content-Security-Policy"] = "default-src 'none'; script-src 'none'; style-src 'none'; img-src 'self' data:; sandbox"
+    headers["X-Content-Type-Options"] = "nosniff"
+  }
+
+  return headers
 }
 
 async function readUploadResponse(pathSegments: readonly string[]) {
