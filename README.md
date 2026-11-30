@@ -199,6 +199,14 @@ docker compose up -d
 
 完成后访问 `http://localhost:3000`。
 
+默认从 GHCR 拉取镜像。国内服务器若拉取 GHCR 较慢，可改用 CNB 镜像源，无需修改 `docker-compose.yml`：
+
+```bash
+RHEX_IMAGE=docker.cnb.cool/herlper/rhex:latest docker compose up -d
+```
+
+要长期生效，把 `RHEX_IMAGE=docker.cnb.cool/herlper/rhex:latest` 写进 `.env` 即可，Compose 会自动读取。两个镜像源由同一个提交构建，内容一致；CNB 侧额外提供 arm64。
+
 ### 升级
 
 ```bash
@@ -428,6 +436,10 @@ Rhex/
 | `docker.cnb.cool/herlper/rhex` | 国内镜像 | amd64 + arm64 |
 
 CNB 侧由 GitHub Actions 通过 Git Sync 同步 `main` 后构建，配置见 `.cnb.yml` 与 `scripts/cnb-publish-image.sh`；两条链路使用同一个提交作为 `NEXT_DEPLOYMENT_ID`，便于对照版本。
+
+同步前有 3 分钟防抖窗口：等待期内若远端 `main` 又前进了，本次同步会让位给更新的那次推送，避免短时间内连续推两个提交导致 CNB 并行跑两次构建（每次约 2 核时）。因此从推送完成到 CNB 镜像可拉取，正常需要约 20 分钟。GHCR 侧不受影响。
+
+每次合并到 `main` 都会提升 `package.json` 与 `CHANGELOG.md` 中的版本号；只有运行时代码、依赖、数据库、Docker 或构建配置发生变化时才会产出新镜像。纯文档、工具目录和仅版本号更新不会触发 GHCR / CNB 镜像构建。
 
 ## License
 

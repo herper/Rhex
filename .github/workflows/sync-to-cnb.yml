@@ -9,6 +9,11 @@ name: Sync to CNB
 # 前置条件：
 #   仓库 Settings → Secrets and variables → Actions 中配置 CNB_TOKEN，
 #   该令牌需要 herlper/Rhex 的代码写入权限。
+#
+# 防抖：
+#   CNB 收到新提交就会开一次双架构构建（约 16 分钟、2 核时），且不会自动取消
+#   被后续提交取代的旧构建。连续推送会让两个构建并行跑完，既费额度又可能让
+#   latest 指向旧提交。因此同步前先等待一段时间，确认远端 HEAD 没有再前进。
 
 on:
   push:
@@ -19,6 +24,10 @@ on:
       - "**.mdx"
       - "docs/**"
       - ".github/**"
+      - ".gitignore"
+      - ".workbuddy/**"
+      - "Myplan/**"
+      - "MyPlan/**"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +38,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.publish-check.outputs.should_build }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # 发布判定需要读取 before / after 两个提交的实际差异。
+          fetch-depth: 0
+
+      - name: Detect publishable changes
+        id: publish-check
+        env:
+          TARGET: cnb
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/should-publish-image.mjs
+
   sync:
+    needs: detect
+    if: needs.detect.outputs.should_build == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -48,7 +79,48 @@ jobs:
             exit 1
           fi
 
+      # 等待窗口内若远端 HEAD 已前进，说明后面还有推送。
+      # 此时再判断后续提交是否属于本次同步关心的内容：
+      #   - 会触发发布  → 由那次运行负责同步，本次跳过（避免重复构建）
+      #   - 只是文档改动 → 那次运行会被上面的 paths-ignore / 发布判定挡掉，
+      #                    本次必须继续同步，否则本次的代码改动会丢失
+      - name: Debounce burst pushes
+        id: debounce
+        # 手动触发是明确意图，不参与防抖，也不应被后续推送顶掉。
+        if: github.event_name == 'push'
+        env:
+          DEBOUNCE_SECONDS: "180"
+          TRIGGER_SHA: ${{ github.sha }}
+          BRANCH: main
+        run: |
+          set -euo pipefail
+
+          echo "触发提交 ${TRIGGER_SHA}，等待 ${DEBOUNCE_SECONDS}s 观察是否还有后续推送"
+          sleep "$DEBOUNCE_SECONDS"
+
+          git fetch --no-tags origin "$BRANCH"
+          remote_sha=$(git rev-parse FETCH_HEAD)
+          echo "远端最新提交 ${remote_sha}"
+
+          if [ "$remote_sha" = "$TRIGGER_SHA" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "远端未再前进，按原计划同步"
+            exit 0
+          fi
+
+          verdict=$(BEFORE_SHA="$TRIGGER_SHA" AFTER_SHA="$remote_sha" TARGET=cnb GITHUB_EVENT_NAME=push GITHUB_OUTPUT= \
+            node scripts/should-publish-image.mjs)
+
+          if printf '%s' "$verdict" | grep -q 'should_build=true'; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::远端已到 ${remote_sha}，该提交会自行触发同步，本次跳过以免重复构建"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "后续提交 ${remote_sha} 不含镜像相关内容，本次继续同步 ${TRIGGER_SHA}"
+          fi
+
       - name: Mirror main to CNB
+        if: steps.debounce.outputs.skip != 'true'
         uses: docker://tencentcom/git-sync
         env:
           PLUGIN_TARGET_URL: "https://cnb.cool/herlper/Rhex.git"
