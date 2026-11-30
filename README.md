@@ -429,6 +429,8 @@ Rhex/
 
 CNB 侧由 GitHub Actions 通过 Git Sync 同步 `main` 后构建，配置见 `.cnb.yml` 与 `scripts/cnb-publish-image.sh`；两条链路使用同一个提交作为 `NEXT_DEPLOYMENT_ID`，便于对照版本。
 
+每次合并到 `main` 都会提升 `package.json` 与 `CHANGELOG.md` 中的版本号；只有运行时代码、依赖、数据库、Docker 或构建配置发生变化时才会产出新镜像。纯文档、工具目录和仅版本号更新不会触发 GHCR / CNB 镜像构建。
+
 ## License
 
 本项目基于 [MIT License](./LICENSE) 开源。

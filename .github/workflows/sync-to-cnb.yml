@@ -19,6 +19,10 @@ on:
       - "**.mdx"
       - "docs/**"
       - ".github/**"
+      - ".gitignore"
+      - ".workbuddy/**"
+      - "Myplan/**"
+      - "MyPlan/**"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +33,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.publish-check.outputs.should_build }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # 发布判定需要读取 before / after 两个提交的实际差异。
+          fetch-depth: 0
+
+      - name: Detect publishable changes
+        id: publish-check
+        env:
+          TARGET: cnb
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/should-publish-image.mjs
+
   sync:
+    needs: detect
+    if: needs.detect.outputs.should_build == 'true'
     runs-on: ubuntu-latest
 
     steps:

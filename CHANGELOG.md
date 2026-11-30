@@ -4,6 +4,13 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.45] - 2026-12-01
+
+### Added
+
+- 新增发布判定脚本：GHCR 与 CNB 镜像链路会按实际变更内容决定是否构建，避免纯文档、工具目录或仅版本号更新触发镜像构建
+- 约定每次合并到 `main` 的更新都同步提升 `package.json` 与 `CHANGELOG.md` 的版本号；文档更新同样有版本号，但不会因此产生新镜像
+
 ## [1.0.44] - 2026-11-30
 
 <h3><strong>特别注意：本次升级前，请先在 <code>.env</code> 中为 <code>INTERNAL_REVALIDATION_SECRET</code> 配置一个独立且足够随机的密钥；该变量不再回退到 <code>SESSION_SECRET</code>。Docker Compose 部署只需在 <code>.env</code> 中填写一次，Web 与 Worker 会共享同一份配置；若分开部署，请先确保两端使用同一个值，再升级，以免内部缓存刷新失败。</strong></h3>
