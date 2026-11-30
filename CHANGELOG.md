@@ -4,6 +4,12 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.46] - 2026-12-01
+
+### Fixed
+
+- 修复生产容器执行数据库同步时缺少 `prisma.config.ts`，导致 `prisma db pull` 报 `datasource.url` 未配置并中断初始化的问题
+
 ## [1.0.45] - 2026-12-01
 
 ### Added

@@ -7,6 +7,10 @@ const requiredSourceRoutes = [
   "src/app/uploads/[...path]/route.ts",
 ]
 
+const requiredRunnerFiles = [
+  "prisma.config.ts",
+]
+
 const forbiddenDockerIgnorePatterns = new Set([
   "uploads/**",
   "public/uploads/**",
@@ -52,6 +56,20 @@ function assertDockerIgnoreDoesNotHideAppRoutes() {
     fail(".dockerignore contains patterns that can hide app routes during Docker build", [
       ...badPatterns.map((pattern) => `${pattern} can also match nested routes such as src/app/uploads`),
       "Use anchored patterns like /uploads/** only if persisted runtime data must be excluded.",
+    ])
+  }
+}
+
+function assertRunnerCopiesRequiredFiles() {
+  const dockerfile = readTextFile("Dockerfile")
+  const missingCopies = requiredRunnerFiles.filter(
+    (relativePath) => !dockerfile.includes(`COPY --from=builder /app/${relativePath} ./${relativePath}`),
+  )
+
+  if (missingCopies.length > 0) {
+    fail("Dockerfile runner stage is missing required runtime files", [
+      ...missingCopies.map((relativePath) => `Missing: COPY --from=builder /app/${relativePath} ./${relativePath}`),
+      "Prisma 7 commands such as db pull / db push read prisma.config.ts for datasource.url.",
     ])
   }
 }
@@ -114,6 +132,7 @@ function assertNextBuildContainsUploadRoute() {
 
 assertSourceRoutesExist()
 assertDockerIgnoreDoesNotHideAppRoutes()
+assertRunnerCopiesRequiredFiles()
 assertNextBuildContainsUploadRoute()
 
 console.log("[docker-build-verify] OK: /uploads/[...path] route is present in the Docker build output.")

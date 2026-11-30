@@ -111,6 +111,8 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/addons ./addons
 COPY --from=builder /app/package.json ./package.json
+# Prisma 7 的 db pull / db push 会读取该配置中的 datasource.url，setup 容器必须带上它。
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/next.config.mjs ./next.config.mjs
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/public ./public
