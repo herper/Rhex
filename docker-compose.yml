@@ -5,7 +5,10 @@ x-app-environment: &app-environment
   REDIS_DB: ${REDIS_DB:-}
 
 x-app-service: &app-service
-  image: ghcr.io/herper/rhex:latest
+  # 镜像地址可用环境变量覆盖，默认仍走 GHCR（海外）。
+  # 国内服务器拉取慢时，在 .env 或 shell 中设置：
+  #   RHEX_IMAGE=docker.cnb.cool/herlper/rhex:latest
+  image: ${RHEX_IMAGE:-ghcr.io/herper/rhex:latest}
   pull_policy: always
   init: true
   env_file:
