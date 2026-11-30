@@ -1,0 +1,57 @@
+# CNB 云原生构建：国内镜像发布链路
+#
+# 触发
+#   main push  —— 由 GitHub Actions（.github/workflows/sync-to-cnb.yml）通过 git-sync 推送触发
+#   每周日 11:00 —— 北京时间，等价于原 GitHub Actions 的 03:00 UTC 定时重建，
+#                  用于跟随 node:24-bookworm-slim 浮动 tag 的安全更新
+#   手动重建   —— 在 CNB 构建历史页面「重新执行」，无需单独的 web_trigger 配置
+#
+# 产物
+#   docker.cnb.cool/herlper/rhex:{latest,<package.json version>,sha-<8位提交>}
+#
+# 定位
+#   ghcr.io/herlper/rhex 仍是海外主镜像；本流水线只补充国内可拉取的镜像。
+#   两条链路使用同一个 commit 作为 NEXT_DEPLOYMENT_ID，便于对照同一版本。
+#
+# 注意
+#   本文件的顶层键是分支名，写成别的分支名流水线不会执行。
+#   crontab 使用 Asia/Shanghai 时区，不要照抄 GitHub 的 UTC 表达式。
+#   若首次构建在 arm64 阶段失败（构建节点未注册 binfmt），把 PLATFORMS 临时改为
+#   linux/amd64 先跑通，再单独排查 arm64。
+
+main:
+  push:
+    - name: publish-image
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 8
+      services:
+        - docker
+      env:
+        IMAGE: "${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}"
+        BASE_IMAGE_FALLBACK: "${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/node:24-bookworm-slim"
+        PLATFORMS: "linux/amd64,linux/arm64"
+        PNPM_REGISTRY: "https://mirrors.cloud.tencent.com/npm/"
+        APT_MIRROR: "http://mirrors.cloud.tencent.com/debian"
+      stages:
+        - name: build and push multi-arch image
+          script: |
+            sh scripts/cnb-publish-image.sh
+
+  "crontab: 0 11 * * 0":
+    - name: weekly-rebuild
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 8
+      services:
+        - docker
+      env:
+        IMAGE: "${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}"
+        BASE_IMAGE_FALLBACK: "${CNB_DOCKER_REGISTRY}/${CNB_REPO_SLUG_LOWERCASE}/node:24-bookworm-slim"
+        PLATFORMS: "linux/amd64,linux/arm64"
+        PNPM_REGISTRY: "https://mirrors.cloud.tencent.com/npm/"
+        APT_MIRROR: "http://mirrors.cloud.tencent.com/debian"
+      stages:
+        - name: build and push multi-arch image
+          script: |
+            sh scripts/cnb-publish-image.sh

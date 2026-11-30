@@ -13,6 +13,7 @@
 - 新增 `pnpm run audit:security`：固定使用 npm 官方 registry 执行依赖安全审计，避免项目镜像源 audit 端点报协议错误导致漏检
 - 新增 `TRUSTED_PROXIES` / `TRUSTED_PROXY_HOPS` / `TRUST_EDGE_IP_HEADERS` 配置：可按可信代理 IP/CIDR 或跳数定位真实客户端 IP，避免请求限流把伪造的 `x-forwarded-for`、`x-real-ip`、`cf-connecting-ip` 当作真实 IP
 - 新增全站 Content-Security-Policy 响应头，限制脚本、样式、外链资源与嵌入来源
+- 新增 GitHub 到 CNB 的代码同步与 CNB 国内镜像构建链路，国内镜像同时发布 `amd64` / `arm64`，并与 GHCR 使用同一个提交标识
 
 ### Changed
 

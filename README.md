@@ -419,7 +419,14 @@ Rhex/
 
 ## 发布与镜像
 
-正式版本统一通过 GitHub `main` 分支和 GitHub Actions 构建、发布 GHCR 镜像。版本更新、提交、镜像验证、生产部署与回滚步骤请遵循 [GitHub 发布与 Docker 镜像流程](docs/release-process.md)。
+正式版本由 GitHub `main` 分支触发构建，同时发布到两个镜像源：
+
+| 镜像地址 | 用途 | 架构 |
+| --- | --- | --- |
+| `ghcr.io/herlper/rhex` | 海外主力 | amd64 |
+| `docker.cnb.cool/herlper/rhex` | 国内镜像 | amd64 + arm64 |
+
+CNB 侧由 GitHub Actions 通过 Git Sync 同步 `main` 后构建，配置见 `.cnb.yml` 与 `scripts/cnb-publish-image.sh`；两条链路使用同一个提交作为 `NEXT_DEPLOYMENT_ID`，便于对照版本。
 
 ## License
 

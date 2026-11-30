@@ -1,0 +1,62 @@
+name: Sync to CNB
+
+# 把 main 分支镜像到 CNB，由 CNB 侧 .cnb.yml 构建国内镜像。
+#
+# 与 Publish Docker Image 的关系：
+#   - Publish Docker Image 负责 GHCR（海外主力），保持不变；
+#   - 本工作流只做代码同步，不构建镜像，两条链路互不阻塞。
+#
+# 前置条件：
+#   仓库 Settings → Secrets and variables → Actions 中配置 CNB_TOKEN，
+#   该令牌需要 herlper/Rhex 的代码写入权限。
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "**.mdx"
+      - "docs/**"
+      - ".github/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-cnb-main
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # git-sync 需要完整历史才能把分支推送到目标仓库。
+          fetch-depth: 0
+
+      - name: Check CNB credentials
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+        run: |
+          if [ -z "$CNB_TOKEN" ]; then
+            echo "::error::缺少 CNB_TOKEN，请在仓库 Settings → Secrets and variables → Actions 中配置 CNB 访问令牌"
+            exit 1
+          fi
+
+      - name: Mirror main to CNB
+        uses: docker://tencentcom/git-sync
+        env:
+          PLUGIN_TARGET_URL: "https://cnb.cool/herlper/Rhex.git"
+          PLUGIN_AUTH_TYPE: "https"
+          PLUGIN_USERNAME: "cnb"
+          PLUGIN_PASSWORD: ${{ secrets.CNB_TOKEN }}
+          PLUGIN_BRANCH: "main"
+          # CNB 侧当前停在 2026-08-11 的提交，位于 main 历史中，快进推送即可。
+          # 若将来在 CNB 上直接改过代码导致分叉，推送会失败并在日志中提示；
+          # 确认两侧无差异后临时改为 "true" 做一次强制对齐，再改回 "false"。
+          PLUGIN_FORCE: "false"
