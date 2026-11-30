@@ -205,7 +205,7 @@ docker compose up -d
 RHEX_IMAGE=docker.cnb.cool/herlper/rhex:latest docker compose up -d
 ```
 
-要长期生效，把 `RHEX_IMAGE=docker.cnb.cool/herlper/rhex:latest` 写进 `.env` 即可，Compose 会自动读取。两个镜像源由同一个提交构建，内容一致；CNB 侧额外提供 arm64。
+要长期生效，`.env` 里的 `RHEX_IMAGE` 就是为此预留的：`.env.example` 中默认为 `ghcr.io/herper/rhex:latest`，把这一行改成 `RHEX_IMAGE="docker.cnb.cool/herlper/rhex:latest"` 即可，Compose 会自动读取。两个镜像源由同一个提交构建，内容一致；CNB 侧额外提供 arm64。
 
 ### 升级
 
