@@ -4,7 +4,7 @@ import path from "path"
 import { createCanvas, GlobalFonts, loadImage, type AvifConfig, type Image, type SKRSContext2D } from "@napi-rs/canvas"
 
 import type { ImageWatermarkPosition } from "@/lib/site-settings-app-state.types"
-import { buildUploadStoragePath } from "@/lib/upload-path"
+import { buildUploadStoragePath, resolveLegacyPublicUploadStoragePath } from "@/lib/upload-path"
 import {
   getAvailableWatermarkFontAssets,
   isCenteredWatermark,
@@ -118,8 +118,12 @@ function resolveWatermarkFontPath(asset: WatermarkFontAsset, uploadLocalPath: st
     return fs.existsSync(fontPath) ? fontPath : null
   }
 
-  const fontPath = buildUploadStoragePath(uploadLocalPath, WATERMARK_FONT_UPLOAD_FOLDER, asset.fileName)
-  return fs.existsSync(fontPath) ? fontPath : null
+  const candidatePaths = [
+    buildUploadStoragePath(uploadLocalPath, WATERMARK_FONT_UPLOAD_FOLDER, asset.fileName),
+    resolveLegacyPublicUploadStoragePath(uploadLocalPath, WATERMARK_FONT_UPLOAD_FOLDER, asset.fileName),
+  ].filter((fontPath): fontPath is string => Boolean(fontPath))
+
+  return candidatePaths.find((fontPath) => fs.existsSync(fontPath)) ?? null
 }
 
 function ensureWatermarkFontRegistered(asset: WatermarkFontAsset, uploadLocalPath: string | null | undefined) {

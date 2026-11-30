@@ -4,7 +4,7 @@ import { lookup } from "dns/promises"
 import { readFile } from "fs/promises"
 import { isIP } from "net"
 
-import { buildUploadStoragePath } from "@/lib/upload-path"
+import { buildUploadStoragePath, resolveLegacyPublicUploadStoragePath } from "@/lib/upload-path"
 
 const WATERMARK_LOGO_FETCH_TIMEOUT_MS = 8_000
 const WATERMARK_LOGO_MAX_BYTES = 3 * 1024 * 1024
@@ -76,8 +76,21 @@ async function readLocalWatermarkLogoBuffer(uploadLocalPath: string | null | und
     return null
   }
 
-  const buffer = await readFile(buildUploadStoragePath(uploadLocalPath || "uploads", match[1], match[2]))
-  return buffer.byteLength > WATERMARK_LOGO_MAX_BYTES ? null : buffer
+  const candidatePaths = [
+    buildUploadStoragePath(uploadLocalPath || "uploads", match[1], match[2]),
+    resolveLegacyPublicUploadStoragePath(uploadLocalPath, match[1], match[2]),
+  ].filter((filePath): filePath is string => Boolean(filePath))
+
+  for (const filePath of candidatePaths) {
+    try {
+      const buffer = await readFile(filePath)
+      return buffer.byteLength > WATERMARK_LOGO_MAX_BYTES ? null : buffer
+    } catch {
+      // 继续尝试下一个候选路径，例如历史 public/uploads 目录。
+    }
+  }
+
+  return null
 }
 
 async function fetchWatermarkLogoBuffer(logoPath: string) {

@@ -5,7 +5,7 @@ import { Readable } from "stream"
 import { notFound } from "next/navigation"
 
 import { getSiteSettings } from "@/lib/site-settings"
-import { buildUploadStoragePath } from "@/lib/upload-path"
+import { buildUploadStoragePath, resolveLegacyPublicUploadStoragePath } from "@/lib/upload-path"
 import { getUploadMimeType, isSafeUploadPathSegments, normalizeUploadExtension } from "@/lib/upload-rules"
 
 export const runtime = "nodejs"
@@ -14,22 +14,34 @@ export const revalidate = 0
 
 async function resolveUploadFilePath(pathSegments: readonly string[]) {
   const settings = await getSiteSettings()
+  let candidatePaths: string[]
 
   try {
-    const filePath = buildUploadStoragePath(settings.uploadLocalPath, ...pathSegments)
-    const fileStat = await stat(filePath)
-
-    if (!fileStat.isFile()) {
-      return null
-    }
-
-    return {
-      filePath,
-      fileStat,
-    }
+    candidatePaths = [
+      buildUploadStoragePath(settings.uploadLocalPath, ...pathSegments),
+      resolveLegacyPublicUploadStoragePath(settings.uploadLocalPath, ...pathSegments),
+    ].filter((filePath): filePath is string => Boolean(filePath))
   } catch {
+    // 历史配置可能包含非法路径段，按资源不存在处理，避免把 500 暴露出去。
     return null
   }
+
+  for (const filePath of candidatePaths) {
+    try {
+      const fileStat = await stat(filePath)
+
+      if (fileStat.isFile()) {
+        return {
+          filePath,
+          fileStat,
+        }
+      }
+    } catch {
+      // 继续尝试下一个候选路径，例如历史 public/uploads 目录。
+    }
+  }
+
+  return null
 }
 
 function buildUploadHeaders(fileName: string, fileSize: number, lastModified: Date) {
