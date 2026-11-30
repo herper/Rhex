@@ -25,3 +25,4 @@ tools
 /uploads/**
 /public/uploads/**
 /addons/**
+/.runtime/

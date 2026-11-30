@@ -11,6 +11,7 @@ import {
   parsePrismaSchemaObjectNames,
   resolvePostgresSchemaName,
 } from "./lib/prisma-db-push-externals"
+import { getRuntimeTempDirectory } from "./lib/runtime-temp"
 import { splitPrismaDbPushArgs } from "./lib/setup-safety"
 
 loadDotenv({ path: resolve(process.cwd(), ".env") })
@@ -118,7 +119,7 @@ async function main() {
   }
 
   const tempConfigPath = resolve(
-    process.cwd(),
+    getRuntimeTempDirectory(),
     `.rhex-prisma-db-push-${Date.now()}-${randomUUID().slice(0, 8)}.mjs`,
   )
 

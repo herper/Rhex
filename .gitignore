@@ -18,5 +18,6 @@ tsconfig.tsbuildinfo
 /public/uploads/
 /addons/
 /uploads/
+/.runtime/
 /backups/
 /MyPlan/

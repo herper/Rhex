@@ -4,6 +4,7 @@ import { config as loadDotenv } from "dotenv"
 import { resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 
+import { getRuntimeTempDirectory } from "./lib/runtime-temp"
 import { buildSetupSchemaArgs, readBooleanEnv } from "./lib/setup-safety"
 
 interface RequiredEnvSpec {
@@ -110,7 +111,7 @@ function runSchemaStep() {
 }
 
 function runPrismaScript<T>(script: string) {
-  const tmpFile = resolve(process.cwd(), `.rhex-setup-${Date.now()}-${randomUUID().slice(0, 8)}.mts`)
+  const tmpFile = resolve(getRuntimeTempDirectory(), `.rhex-setup-${Date.now()}-${randomUUID().slice(0, 8)}.mts`)
   writeFileSync(tmpFile, script, "utf8")
 
   let result
@@ -141,8 +142,8 @@ function runPrismaScript<T>(script: string) {
 
 function inspectDatabaseState(): DatabaseState {
   const inspectionResult = runPrismaScript<DatabaseState>(`
-    const { UserRole } = await import("./src/generated/prisma/client.ts");
-    const { createPrismaClient } = await import("./src/lib/prisma-client.ts");
+    const { UserRole } = await import("../src/generated/prisma/client.ts");
+    const { createPrismaClient } = await import("../src/lib/prisma-client.ts");
     const prisma = createPrismaClient();
     try {
       const [siteSettingsCount, zoneCount, boardCount, adminCount, addonRegistryCount, addonConfigCount] = await Promise.all([

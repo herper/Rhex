@@ -4,6 +4,17 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.47] - 2026-12-01
+
+### Fixed
+
+- 修复生产容器初始化时 Prisma 临时配置与数据库状态检查临时脚本写入只读 `/app` 导致 `EACCES` 的问题；临时文件改写到由 `node` 用户拥有的 `.runtime/` 目录
+- 修复 Docker Compose 部署中 `uploads/`、`addons/` 挂载目录属主为 root，导致非 root 容器上传文件或写入插件数据时报 `EACCES` 的问题；新增 `init-permissions` 服务在启动前把挂载目录授权给 `node` 用户
+
+### Changed
+
+- `verify:docker-build` 增加 runner 运行时文件与可写目录检查，缺少 `prisma.config.ts` 或目录未授权时直接失败；`.runtime/` 同时被排除在 Docker 构建上下文与 TypeScript 检查之外
+
 ## [1.0.46] - 2026-12-01
 
 ### Fixed

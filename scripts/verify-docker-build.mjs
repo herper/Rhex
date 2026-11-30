@@ -11,6 +11,23 @@ const requiredRunnerFiles = [
   "prisma.config.ts",
 ]
 
+// runner 以 node 用户运行，这些目录必须在镜像内建成并 chown 给 node，
+// 否则 setup（Prisma 临时配置）和上传/插件写入会报 EACCES。
+const requiredRunnerCreatedPaths = [
+  ".runtime",
+  "uploads",
+  "addons",
+  "src/generated/prisma",
+]
+
+const requiredRunnerWritablePaths = [
+  ".next",
+  ".runtime",
+  "uploads",
+  "addons",
+  "src/generated/prisma",
+]
+
 const forbiddenDockerIgnorePatterns = new Set([
   "uploads/**",
   "public/uploads/**",
@@ -74,6 +91,41 @@ function assertRunnerCopiesRequiredFiles() {
   }
 }
 
+function readRunnerStage() {
+  const dockerfile = readTextFile("Dockerfile")
+  const runnerStartIndex = dockerfile.indexOf("FROM base AS runner")
+
+  if (runnerStartIndex === -1) {
+    fail("Dockerfile runner stage was not found", [
+      "Expected a line such as: FROM base AS runner",
+    ])
+  }
+
+  // 把 RUN 的续行折叠成一行，避免换行影响命令检测。
+  return dockerfile.slice(runnerStartIndex).replace(/\\\r?\n\s*/g, " ")
+}
+
+function assertRunnerWritablePaths() {
+  const runnerStage = readRunnerStage()
+  const mkdirCommands = runnerStage.split(/\r?\n/).filter((line) => line.trim().startsWith("RUN mkdir -p"))
+  const chownCommands = runnerStage.split(/\r?\n/).filter((line) => /\bchown\b[^\n]*\bnode:node\b/.test(line))
+
+  const missingCreatedPaths = requiredRunnerCreatedPaths.filter(
+    (relativePath) => !mkdirCommands.some((command) => command.includes(` ${relativePath}`)),
+  )
+  const missingWritablePaths = requiredRunnerWritablePaths.filter(
+    (relativePath) => !chownCommands.some((command) => command.includes(`/app/${relativePath}`)),
+  )
+
+  if (missingCreatedPaths.length > 0 || missingWritablePaths.length > 0) {
+    fail("Dockerfile runner stage does not prepare writable runtime directories", [
+      ...missingCreatedPaths.map((relativePath) => `Missing mkdir -p entry: ${relativePath}`),
+      ...missingWritablePaths.map((relativePath) => `Missing chown node:node entry: /app/${relativePath}`),
+      "The image runs as the non-root node user; runtime scripts must write to directories owned by node.",
+    ])
+  }
+}
+
 function walkFiles(rootDirectory) {
   const files = []
   const stack = [rootDirectory]
@@ -133,6 +185,7 @@ function assertNextBuildContainsUploadRoute() {
 assertSourceRoutesExist()
 assertDockerIgnoreDoesNotHideAppRoutes()
 assertRunnerCopiesRequiredFiles()
+assertRunnerWritablePaths()
 assertNextBuildContainsUploadRoute()
 
-console.log("[docker-build-verify] OK: /uploads/[...path] route is present in the Docker build output.")
+console.log("[docker-build-verify] OK: /uploads/[...path] route is present and runner writable paths are prepared.")
