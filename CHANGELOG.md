@@ -37,6 +37,7 @@
 - 修复验证码随机数可预测问题：验证码文本、噪点与圆点半径改用 `node:crypto` 的 CSPRNG
 - 修复 seed 默认弱口令问题：`SEED_ADMIN_PASSWORD` 改为必填，未设置时直接终止初始化
 - 修复容器以 root 运行问题：生产镜像切换到非特权 `node` 用户，并修正运行时目录权限
+- 修复生产容器初始化失败问题：Prisma 7 生成的 `src/generated/prisma` 目录现在归 `node` 用户所有，`prisma generate` 不再因 `EACCES` 无法覆盖文件
 - 依赖安全审计结果从 20 项（4 high / 14 moderate / 2 low）清零，覆盖 Next.js、Zod、body-parser、effect、Hono、minimatch、fast-xml-parser 等公告
 
 ### Security

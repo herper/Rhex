@@ -105,7 +105,7 @@ WORKDIR /app
 
 LABEL org.opencontainers.image.source="https://github.com/herper/Rhex"
 
-RUN mkdir -p uploads addons
+RUN mkdir -p uploads addons src/generated/prisma
 
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
@@ -120,7 +120,7 @@ COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/write-guard.config.ts ./write-guard.config.ts
 
 RUN chmod +x ./scripts/docker-entrypoint.sh \
-  && chown -R node:node /app/.next /app/uploads /app/addons
+  && chown -R node:node /app/.next /app/uploads /app/addons /app/src/generated/prisma
 
 # 生产容器以非特权用户运行，限制进程被攻破后的影响范围。
 USER node
