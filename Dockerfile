@@ -29,7 +29,7 @@ RUN corepack enable \
     sed -i "s|http://deb.debian.org/debian|${APT_MIRROR}|g; s|http://deb.debian.org/debian-security|${APT_MIRROR}-security|g" /etc/apt/sources.list.d/debian.sources; \
   fi \
   && apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && apt-get install -y --no-install-recommends ca-certificates openssl gosu \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -57,6 +57,7 @@ COPY . .
 RUN pnpm run prisma:generate \
   && pnpm run build \
   && pnpm run verify:docker-build \
+  && sh -n ./scripts/docker-entrypoint.sh \
   && rm -rf .next/cache .next/dev
 
 RUN ARCH=$(dpkg --print-architecture) \
@@ -124,9 +125,8 @@ COPY --from=builder /app/write-guard.config.ts ./write-guard.config.ts
 RUN chmod +x ./scripts/docker-entrypoint.sh \
   && chown -R node:node /app/.next /app/uploads /app/addons /app/.runtime /app/src/generated/prisma
 
-# 生产容器以非特权用户运行，限制进程被攻破后的影响范围。
-USER node
-
+# 容器以 root 启动，入口脚本只负责修正 bind mount 目录属主，
+# 随后立即 gosu 降权到 node 运行应用，避免挂载目录属主不一致导致 EACCES。
 EXPOSE 3000
 
 ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]

@@ -199,16 +199,18 @@ docker compose up -d
 
 完成后访问 `http://localhost:3000`。
 
-生产镜像以非 root 用户（`node`，uid/gid 1000）运行，而 `uploads/`、`addons/` 是以 bind mount 方式挂进容器的。Compose 里的 `init-permissions` 服务会在启动前把这两个目录交给 `node` 用户，因此默认不需要手动处理。
+生产镜像的入口脚本会以 root 身份做一次挂载目录属主修正，然后立即降权到非 root 用户（`node`，uid/gid 1000）运行应用；rootful Docker 下 `uploads/`、`addons/` 无需手动处理，只更新镜像、不更新 `docker-compose.yml` 也会生效。
 
-如果你不用仓库里的 `docker-compose.yml`，或者使用 rootless Docker / userns-remap 导致自动 `chown` 失败，需要手动保证目录可写：
+如果使用 rootless Docker / userns-remap，容器内的 `chown` 可能被拒绝，入口脚本会打印告警但继续启动。此时需要手动保证宿主机目录可写：
 
 ```bash
 mkdir -p uploads addons
 sudo chown -R 1000:1000 uploads addons
 ```
 
-如果上传或写入插件数据时报 `EACCES: permission denied`，基本都是宿主机目录属主不是 uid 1000 导致的。
+也可以改用 named volume 替代 `./uploads`、`./addons` 的 bind mount，由 Docker 按镜像内属主初始化目录。
+
+如果上传或写入插件数据时报 `EACCES: permission denied`，基本都是宿主机目录属主与容器内 uid 1000 不一致导致的。
 
 默认从 GHCR 拉取镜像。国内服务器若拉取 GHCR 较慢，可改用 CNB 镜像源，无需修改 `docker-compose.yml`：
 

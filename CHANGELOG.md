@@ -4,6 +4,17 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.48] - 2026-12-01
+
+### Changed
+
+- 容器改为以 root 启动：入口脚本先按需修正 `uploads/`、`addons/`、`.runtime/` 的属主，再立即降权到 `node` 用户运行应用；应用进程仍为非 root。只更新镜像、不更新 `docker-compose.yml` 也能自动修复挂载目录权限
+- `docker-compose.yml` 移除上一版新增的 `init-permissions` 服务，权限处理统一由镜像入口脚本完成
+
+### Fixed
+
+- 历史上传目录配置 `public/uploads` 统一归一化到持久化的 `uploads/` 根目录，避免非 root 容器写入时报 `EACCES` 以及容器重建后上传文件丢失；读取时仍会回退旧目录，历史图片不会 404
+
 ## [1.0.47] - 2026-12-01
 
 ### Fixed

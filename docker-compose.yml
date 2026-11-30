@@ -64,21 +64,6 @@ services:
       retries: 10
       start_period: 5s
 
-  # 生产镜像以非 root 用户 node 运行，而 bind mount 目录在宿主机上通常由 Docker 以 root 创建。
-  # 这里先用同一个镜像、以 root 身份把挂载目录交给 node，避免上传、插件数据和初始化写入报 EACCES。
-  # rootless Docker / userns-remap 下 chown 可能失败，此时仅告警，需要按 README 手动授权目录。
-  init-permissions:
-    image: ${RHEX_IMAGE:-ghcr.io/herper/rhex:latest}
-    pull_policy: always
-    restart: "no"
-    user: "0:0"
-    entrypoint: ["/bin/sh", "-c"]
-    volumes:
-      - ./uploads:/app/uploads
-      - ./addons:/app/addons
-    command:
-      - "mkdir -p /app/uploads /app/addons && (chown -R node:node /app/uploads /app/addons || echo '[init-permissions] chown skipped: ensure ./uploads and ./addons are writable by uid 1000')"
-
   setup:
     <<: *app-service
     restart: on-failure
@@ -88,8 +73,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      init-permissions:
-        condition: service_completed_successfully
     command: ["pnpm", "run", "setup:prod"]
 
   postgres-backup:

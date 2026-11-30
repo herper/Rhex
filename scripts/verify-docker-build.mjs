@@ -126,6 +126,28 @@ function assertRunnerWritablePaths() {
   }
 }
 
+function assertRunnerDropsPrivileges() {
+  const dockerfile = readTextFile("Dockerfile")
+  const entrypoint = readTextFile("scripts/docker-entrypoint.sh")
+  const problems = []
+
+  if (!/apt-get install[^\n]*\bgosu\b/.test(dockerfile)) {
+    problems.push("Dockerfile must install gosu so the entrypoint can drop privileges")
+  }
+
+  if (!/exec\s+gosu\s+node\b/.test(entrypoint)) {
+    problems.push("scripts/docker-entrypoint.sh must drop to node with `exec gosu node`")
+  }
+
+  if (/^\s*USER\s+node\s*$/m.test(dockerfile)) {
+    problems.push("Dockerfile must not set USER node; the entrypoint needs root to fix bind-mount ownership")
+  }
+
+  if (problems.length > 0) {
+    fail("Docker runner privilege handling is incomplete", problems)
+  }
+}
+
 function walkFiles(rootDirectory) {
   const files = []
   const stack = [rootDirectory]
@@ -186,6 +208,7 @@ assertSourceRoutesExist()
 assertDockerIgnoreDoesNotHideAppRoutes()
 assertRunnerCopiesRequiredFiles()
 assertRunnerWritablePaths()
+assertRunnerDropsPrivileges()
 assertNextBuildContainsUploadRoute()
 
 console.log("[docker-build-verify] OK: /uploads/[...path] route is present and runner writable paths are prepared.")
