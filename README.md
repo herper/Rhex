@@ -28,6 +28,7 @@ Rhex 是一套面向正式部署和长期维护的论坛/社区底座。项目�
 - RSS 抓取与异步任务处理
 - AI 助手自动回复能力
 
+> **仓库说明**：本项目由 [`herper/Rhex`](https://github.com/herper/Rhex) 持续维护。上游 [`lovedevpanda/Rhex`](https://github.com/lovedevpanda/Rhex) 已停止更新，本仓库是当前唯一活跃的代码来源，问题反馈与镜像发布均在本仓库进行。
 
 ## 当前能力
 
@@ -185,7 +186,7 @@ REDIS_DB="2"
 ### 首次安装
 
 ```bash
-git clone https://github.com/lovedevpanda/Rhex.git
+git clone https://github.com/herper/Rhex.git
 cd Rhex
 cp .env.example .env
 ```
@@ -222,7 +223,7 @@ tar -czf backups/rhex-files-$(date +%Y%m%d-%H%M%S).tar.gz uploads addons .env do
 ### 首次启动
 
 ```bash
-git clone https://github.com/lovedevpanda/Rhex.git
+git clone https://github.com/herper/Rhex.git
 cd Rhex
 pnpm install
 cp .env.example .env
@@ -423,7 +424,7 @@ Rhex/
 
 | 镜像地址 | 用途 | 架构 |
 | --- | --- | --- |
-| `ghcr.io/herlper/rhex` | 海外主力 | amd64 |
+| `ghcr.io/herper/rhex` | 海外主力 | amd64 |
 | `docker.cnb.cool/herlper/rhex` | 国内镜像 | amd64 + arm64 |
 
 CNB 侧由 GitHub Actions 通过 Git Sync 同步 `main` 后构建，配置见 `.cnb.yml` 与 `scripts/cnb-publish-image.sh`；两条链路使用同一个提交作为 `NEXT_DEPLOYMENT_ID`，便于对照版本。

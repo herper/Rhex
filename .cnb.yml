@@ -10,7 +10,8 @@
 #   docker.cnb.cool/herlper/rhex:{latest,<package.json version>,sha-<8位提交>}
 #
 # 定位
-#   ghcr.io/herlper/rhex 仍是海外主镜像；本流水线只补充国内可拉取的镜像。
+#   ghcr.io/herper/rhex 仍是海外主镜像；本流水线只补充国内可拉取的镜像。
+#   注意 GitHub 用户名是 herper，CNB 用户名是 herlper，两者不同，不要互相替换。
 #   两条链路使用同一个 commit 作为 NEXT_DEPLOYMENT_ID，便于对照同一版本。
 #
 # 注意
