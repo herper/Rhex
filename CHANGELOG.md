@@ -23,6 +23,7 @@
 - 升级 Prisma 至 `7.10.1`、markdown-it 至 `15.0.3`、ESLint 至 `10.16.0`；Prisma 8 仍为 RC 暂不采用，TypeScript 7 暂缓（当前 `typescript-eslint` peer 仅支持到 TypeScript 6.0）
 - Node.js 最低运行版本上调至 `22.23.5` / `24.22.3` / `26.13.1`，容器构建断言同步更新，避免落入 2026-11-11 官方安全公告影响范围
 - Prisma 7 客户端改为生成到 `src/generated/prisma`，通过 `prisma.config.ts` 与 `@prisma/adapter-pg` 连接 PostgreSQL；浏览器代码改用生成的 browser 入口，避免把服务端 Prisma Client 打进前端包
+- 将 `.workbuddy/` 加入 Git 忽略列表，避免本地工具目录误提交
 
 ### Fixed
 

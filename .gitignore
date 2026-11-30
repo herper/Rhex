@@ -5,6 +5,7 @@ out
 dist
 .DS_Store
 .trae/
+.workbuddy/
 artifacts/
 .env
 .pnpm-store
