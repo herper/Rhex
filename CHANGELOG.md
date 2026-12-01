@@ -4,40 +4,54 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [1.0.48] - 2026-12-01
-
-### Changed
-
-- 容器改为以 root 启动：入口脚本先按需修正 `uploads/`、`addons/`、`.runtime/` 的属主，再立即降权到 `node` 用户运行应用；应用进程仍为非 root。只更新镜像、不更新 `docker-compose.yml` 也能自动修复挂载目录权限
-- `docker-compose.yml` 移除上一版新增的 `init-permissions` 服务，权限处理统一由镜像入口脚本完成
-
-### Fixed
-
-- 历史上传目录配置 `public/uploads` 统一归一化到持久化的 `uploads/` 根目录，避免非 root 容器写入时报 `EACCES` 以及容器重建后上传文件丢失；读取时仍会回退旧目录，历史图片不会 404
-
-## [1.0.47] - 2026-12-01
-
-### Fixed
-
-- 修复生产容器初始化时 Prisma 临时配置与数据库状态检查临时脚本写入只读 `/app` 导致 `EACCES` 的问题；临时文件改写到由 `node` 用户拥有的 `.runtime/` 目录
-- 修复 Docker Compose 部署中 `uploads/`、`addons/` 挂载目录属主为 root，导致非 root 容器上传文件或写入插件数据时报 `EACCES` 的问题；新增 `init-permissions` 服务在启动前把挂载目录授权给 `node` 用户
-
-### Changed
-
-- `verify:docker-build` 增加 runner 运行时文件与可写目录检查，缺少 `prisma.config.ts` 或目录未授权时直接失败；`.runtime/` 同时被排除在 Docker 构建上下文与 TypeScript 检查之外
-
-## [1.0.46] - 2026-12-01
-
-### Fixed
-
-- 修复生产容器执行数据库同步时缺少 `prisma.config.ts`，导致 `prisma db pull` 报 `datasource.url` 未配置并中断初始化的问题
-
 ## [1.0.45] - 2026-12-01
+
+> 本版本整合了 2026-11-30 至 2026-12-01 的发布与热修，统一为单一版本发布。
+
+<h3><strong>特别注意：本次升级前，请先在 <code>.env</code> 中为 <code>INTERNAL_REVALIDATION_SECRET</code> 配置一个独立且足够随机的密钥；该变量不再回退到 <code>SESSION_SECRET</code>。Docker Compose 部署只需在 <code>.env</code> 中填写一次，Web 与 Worker 会共享同一份配置；若分开部署，请先确保两端使用同一个值，再升级，以免内部缓存刷新失败。</strong></h3>
 
 ### Added
 
-- 新增发布判定脚本：GHCR 与 CNB 镜像链路会按实际变更内容决定是否构建，避免纯文档、工具目录或仅版本号更新触发镜像构建
+- 新增 `pnpm run audit:security`：固定使用 npm 官方 registry 执行依赖安全审计，避免项目镜像源 audit 端点报协议错误导致漏检
+- 新增 `TRUSTED_PROXIES` / `TRUSTED_PROXY_HOPS` / `TRUST_EDGE_IP_HEADERS` 配置：可按可信代理 IP/CIDR 或跳数定位真实客户端 IP，避免请求限流把伪造的 `x-forwarded-for`、`x-real-ip`、`cf-connecting-ip` 当作真实 IP
+- 新增全站 Content-Security-Policy 响应头，限制脚本、样式、外链资源与嵌入来源
+- 新增 GitHub 到 CNB 的代码同步与 CNB 国内镜像构建链路，国内镜像同时发布 `amd64` / `arm64`，并与 GHCR 使用同一个提交标识
+- 新增发布判定脚本：GHCR 与 CNB 镜像链路会按实际变更内容决定是否构建，避免纯文档、工具目录或仅版本号更新触发镜像构建；`workflow_dispatch` / 定时重建仍强制构建
+
+### Changed
+
+- **Breaking:** 内部缓存失效接口现在只接受 `INTERNAL_REVALIDATION_SECRET`，不再回落到 `SESSION_SECRET`；Docker Compose 部署共用同一份 `.env`，只需填写一次，分开部署 Web / Worker 时需确保两端使用同一个独立密钥；未配置时相关缓存刷新会失败，部署前需先补齐环境变量
+- 生产构建不再忽略 TypeScript 错误；此前 `next.config.mjs` 中重复声明 `typescript`，后一个配置使生产构建跳过类型检查
+- 升级 Next.js 至 `16.4.6`、React / React DOM 至 `19.3.1`，并同步升级 `@base-ui/react`、`@radix-ui/react-select`、`tailwindcss`、`nodemailer`、`@aws-sdk/client-s3` 等依赖
+- 升级 Prisma 至 `7.10.1`、markdown-it 至 `15.0.3`、ESLint 至 `10.16.0`；Prisma 8 仍为 RC 暂不采用，TypeScript 7 暂缓（当前 `typescript-eslint` peer 仅支持到 TypeScript 6.0）
+- Node.js 最低运行版本上调至 `22.23.5` / `24.22.3` / `26.13.1`，容器构建断言同步更新，避免落入 2026-11-11 官方安全公告影响范围
+- Prisma 7 客户端改为生成到 `src/generated/prisma`，通过 `prisma.config.ts` 与 `@prisma/adapter-pg` 连接 PostgreSQL；浏览器代码改用生成的 browser 入口，避免把服务端 Prisma Client 打进前端包
+- 容器改为 root 启动后按需修正 `uploads/`、`addons/`、`.runtime/` 属主，再立即通过 `gosu` 降权到 `node` 用户运行应用；应用进程保持非 root。只更新镜像、不更新 `docker-compose.yml` 也能自动修复挂载目录权限
+- `docker-compose.yml` 镜像地址支持 `RHEX_IMAGE` 覆盖，默认仍为 GHCR；同时移除临时 `init-permissions` 服务，权限处理统一由镜像入口脚本完成
+- `verify:docker-build` 增加 runner 运行时文件、可写目录与降权检查，缺少 `prisma.config.ts`、目录未授权或降权配置缺失时直接失败
 - 约定每次合并到 `main` 的更新都同步提升 `package.json` 与 `CHANGELOG.md` 的版本号；文档更新同样有版本号，但不会因此产生新镜像
+- 将 `.workbuddy/` 加入 Git 忽略列表，避免本地工具目录误提交
+
+### Fixed
+
+- 修复用户 Webhook 可指向内网或云元数据地址的 SSRF 问题：发送前统一校验协议、账号密码、本地/内网地址及 DNS 解析结果，并禁止跳转到未校验地址；测试接口不再回显远端状态码细节
+- 修复请求限速 IP 可被伪造的问题：`x-forwarded-for` 改按可信代理跳数取真实客户端 IP，使用严格 IP 字面量校验，登录限流增加按账号去重维度
+- 修复 OAuth 与插件账号绑定中 `//evil.com` 可绕过站内跳转校验的问题，统一走同一套站内重定向规范化逻辑
+- 修复 OAuth / Passkey 流程状态在有效期内可重放的问题：校验时原子消费 Redis 中的 state/challenge，清理流程同步删除对应 key
+- 修复插件网络权限绕过：移除 localhost 白名单例外，增加 `node:http` / `node:https` 请求守卫；同时明确插件是受信任 Node.js 代码，`network:external` 不是沙箱边界
+- 修复内部页面缓存接口可被外部直连触发渲染的问题：仅接受经 proxy 重写并携带内部标记的请求
+- 修复 SVG 上传可执行脚本问题：上传前按 fail-closed 规则拒绝脚本、外链资源、事件属性、外部实体等危险内容，普通用户不再能上传 SVG 或写入站点 Logo / 图标 / 表情 / 水印目录，SVG 响应增加隔离响应头并以附件形式提供
+- 修复登录接口账号状态枚举：手机号未验证、账号被封禁或未激活时不再返回与普通凭据错误不同的状态码和文案
+- 修复验证码随机数可预测问题：验证码文本、噪点与圆点半径改用 `node:crypto` 的 CSPRNG
+- 修复 seed 默认弱口令问题：`SEED_ADMIN_PASSWORD` 改为必填，未设置时直接终止初始化
+- 修复生产容器初始化失败问题：`src/generated/prisma`、`prisma.config.ts`、`uploads/`、`addons/`、`.runtime/` 的运行时权限与文件清单已对齐，`prisma generate` / `db pull` / `db push` / seed 状态检查不再因 `EACCES` 或缺少配置中断
+- 修复容器启动时临时脚本写入只读 `/app` 的问题：初始化相关临时文件统一写入 `.runtime/`，避免 `prisma db push` / setup 状态检查因只读根目录失败
+- 修复历史上传目录配置 `public/uploads` 在非 root 容器中不可写、升级后易丢失的问题：配置统一归一化到持久化的 `uploads/` 根目录，读取时仍回退旧目录，历史图片不会 404
+- 依赖安全审计结果从 20 项（4 high / 14 moderate / 2 low）清零，覆盖 Next.js、Zod、body-parser、effect、Hono、minimatch、fast-xml-parser 等公告
+
+### Security
+
+- 本次升级包含 Next.js 16.4.5+ 的缓存隔离、SVG 校验、Cookie 暴露与响应注入修复，以及 Zod 内存耗尽、body-parser 压缩请求体 DoS、effect ReDoS 等高危公告修复
 
 ## [1.0.44] - 2026-11-30
 
