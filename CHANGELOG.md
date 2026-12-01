@@ -4,6 +4,13 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.0.46] - 2026-12-01
+
+### Fixed
+
+- 修复 Prisma 7 驱动适配器下批量浏览量落库失败的问题：`VALUES` 中的数字参数会被 PostgreSQL 推断为 `text`，导致 Worker 反复报 `integer + text` 并回退 Redis 缓冲；现在显式声明参数类型
+- 修复启用全站 CSP 后 PoW 验证码 Worker 被拦截、点击验证一直无法通过的问题：放行 `worker-src blob:` 与 `child-src blob:`
+
 ## [1.0.45] - 2026-12-01
 
 > 本版本整合了 2026-11-30 至 2026-12-01 的发布与热修，统一为单一版本发布。

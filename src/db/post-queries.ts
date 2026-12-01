@@ -209,7 +209,9 @@ export async function increasePostViewCounts(
 
     for (let index = 0; index < normalized.length; index += chunkSize) {
       const chunk = normalized.slice(index, index + chunkSize)
-      const values = Prisma.join(chunk.map((item) => Prisma.sql`(${item.postId}, ${item.count})`))
+      // Prisma 7 driver adapter 的 raw 参数没有显式 OID；VALUES 中全为未知类型的列会被
+      // PostgreSQL 推断为 text，导致 p."viewCount" + v.delta 报 integer + text。
+      const values = Prisma.join(chunk.map((item) => Prisma.sql`(${item.postId}::text, ${item.count}::integer)`))
 
       const updatedCount = await tx.$executeRaw`
         UPDATE "Post" AS p
